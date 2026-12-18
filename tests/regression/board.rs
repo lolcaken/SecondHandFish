@@ -23,11 +23,43 @@ fn ultimate() {
 }
 #[test]
 fn invalid() {
-    assert!(Rules::new(19, 20, 3).is_err());
+    assert!(Rules::new(MAX_SIDE, MAX_SIDE + 1, 3).is_err());
     assert!(Rules::new(2, 2, 3).is_err());
     let r = Rules::new(3, 3, 3).unwrap();
     assert!(Board::replay(r, &[0, 3, 1, 4, 2, 6]).is_err());
     for s in ["", "a0", "🇺🇸", "A+2", "D1"] {
         assert!(r.index(s).is_none())
     }
+}
+
+#[test]
+fn custom_coordinates_and_high_bits() {
+    let r = Rules::new(32, 32, 5).unwrap();
+    let names = [
+        "AB32", "A1", "AC32", "A2", "AD32", "A3", "AE32", "A4", "AF32",
+    ];
+    let moves: Vec<_> = names.iter().map(|s| r.index(s).unwrap()).collect();
+    assert_eq!(moves[8], 1023);
+    for (&i, expected) in moves.iter().zip(names) {
+        assert_eq!(r.name(i), expected);
+    }
+    for invalid in ["AG32", "AF33", "32", "AB0", "🦀", "ZZZZZZZZZZZZZZ32"] {
+        assert!(r.index(invalid).is_none());
+    }
+    let board = Board::replay(r, &moves).unwrap();
+    assert_eq!(board.result(), 1);
+    assert_eq!(board.winning_cells().len(), 5);
+}
+
+#[test]
+fn full_length_mixed_line() {
+    let r = Rules::new(32, 1, 32).unwrap();
+    let mut b = Board::new(r);
+    for i in 0..32 {
+        b.play(i).unwrap();
+    }
+    assert_eq!(b.result(), 3);
+    b.undo();
+    assert_eq!(b.result(), 0);
+    assert!(b.legal(31));
 }

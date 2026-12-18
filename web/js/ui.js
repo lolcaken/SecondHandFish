@@ -55,6 +55,7 @@ let game = { ...presets[0], moves: [0, 4, 8, 6] },
     mode: 0,
     level: 7,
     ms: 1500,
+    unlimited: false,
     pv: 3,
     mb: 8,
     hints: true,
@@ -90,15 +91,23 @@ function syncForm() {
   for (const key of ["level", "ms", "pv", "mb", "hints", "showArrows"]) {
     $(key).parentElement.hidden = m === 3;
   }
+  $("unlimited").parentElement.hidden = m !== 0;
+  $("ms").disabled = m === 0 && $("unlimited").checked;
+  $("thinking-note").hidden = m === 3;
+  $("thinking-note").textContent =
+    m === 0
+      ? "Use 0 for an instant result. Unlimited analysis runs until you pause or the search finishes."
+      : "Use 0 for an instant move.";
   $("classicHint").hidden = m === 3;
 }
-$("mode").onchange = $("side").onchange = syncForm;
+$("mode").onchange = $("side").onchange = $("unlimited").onchange = syncForm;
 let redo = [],
   state,
   worker,
   timer,
   report;
-const letter = (i) => String.fromCharCode(65 + i);
+const MAX_SIDE = 32;
+const letter = (i) => (i >= 26 ? "A" : "") + String.fromCharCode(65 + (i % 26));
 const name = (i) => letter(i % game.w) + (1 + Math.floor(i / game.w));
 const auto = () =>
   opt.mode === 2 || (opt.mode === 1 && state.turn !== opt.side);
@@ -110,11 +119,11 @@ function valid(g) {
   if (
     !g ||
     !["w", "h", "k"].every(
-      (k) => Number.isInteger(g[k]) && g[k] >= 1 && g[k] <= 19,
+      (k) => Number.isInteger(g[k]) && g[k] >= 1 && g[k] <= MAX_SIDE,
     ) ||
     typeof g.u !== "boolean" ||
     !Array.isArray(g.moves) ||
-    g.moves.length > 361 ||
+    g.moves.length > g.w * g.h ||
     !g.moves.every((i) => Number.isInteger(i) && i >= 0 && i < g.w * g.h)
   )
     throw Error("Invalid position");
@@ -221,8 +230,8 @@ function run(next = game, sound = false, playing = false) {
     }
     if (d.state) {
       state = d.state;
+      if (next !== game || !opt.paused) report = null;
       game = next;
-      report = null;
       render();
       if (replaying) schedule();
     } else {
@@ -276,7 +285,12 @@ function render() {
       (auto() ? " · Engine to move" : " to move");
   const surface = $("surface"),
     b = $("board");
-  surface.style.width = Math.min(100, (100 * w) / h) + "%";
+  const large = Math.max(w, h) > 19;
+  $("boardscroll").classList.toggle("oversized", large);
+  $("boardscroll").tabIndex = large ? 0 : -1;
+  surface.style.width = large
+    ? w * 28 + "px"
+    : Math.min(100, (100 * w) / h) + "%";
   surface.style.aspectRatio = w + "/" + h;
   b.style.gridTemplate = "repeat(" + h + ",1fr) / repeat(" + w + ",1fr)";
   b.style.setProperty("--gap", Math.max(w, h) > 6 ? "1px" : "2px");
@@ -699,7 +713,7 @@ $("sharelink").onclick = async () => {
 };
 if (location.hash.startsWith("#position=")) {
   try {
-    if (location.hash.length > 3000) throw Error();
+    if (location.hash.length > 8192) throw Error();
     const { w, h, k, u, moves } = JSON.parse(atob(location.hash.slice(10)));
     run({ w, h, k, u, moves });
   } catch {

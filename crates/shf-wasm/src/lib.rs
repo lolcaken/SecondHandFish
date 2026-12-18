@@ -36,18 +36,18 @@ impl Position {
     pub fn analyze(
         &self,
         depth: u8,
-        ms: u32,
+        ms: f64,
         mb: usize,
         pv: usize,
-        nodes: u32,
+        nodes: f64,
         callback: &js_sys::Function,
     ) -> String {
         let l = Limits {
             depth,
-            ms: ms.into(),
+            ms: ms as u64,
             mb,
             pv,
-            nodes: nodes.into(),
+            nodes: nodes as u64,
             ..Limits::default()
         };
         let r = search(&self.0, l, &AtomicBool::new(false), |v| {

@@ -50,11 +50,13 @@
             <button id="guess" aria-pressed="false">Predict</button>
           </div>
           <div id="challenge" hidden aria-live="polite"></div>
-          <div id="surface">
-            <div id="board"></div>
-            <svg id="arrows"></svg>
-            <div id="rows"></div>
-            <div id="cols"></div>
+          <div id="boardscroll">
+            <div id="surface">
+              <div id="board"></div>
+              <svg id="arrows"></svg>
+              <div id="rows"></div>
+              <div id="cols"></div>
+            </div>
           </div>
           <div class="actions">
             <button id="undo" data-i="undo">Undo</button
@@ -148,10 +150,16 @@
         ><label
           >Thinking time (ms)<input
             id="ms"
+            aria-describedby="thinking-note"
             type="number"
-            min="50"
-            max="60000"
-            value="1500"
+            min="0"
+            value="1500" /></label
+        ><small id="thinking-note"
+          >Use 0 for an instant move. Choose Unlimited to keep analyzing until
+          you pause or the search finishes.</small
+        >
+        <label
+          >Unlimited analysis<input id="unlimited" type="checkbox"
         /></label>
         <label
           >Hash (MiB)<input id="mb" type="number" min="1" max="128" value="8"
@@ -206,18 +214,19 @@
     <dialog id="custom">
       <form id="dimensions">
         <h2>Custom board</h2>
+        <p>Choose up to 32 rows and columns. Swipe to pan on a large board.</p>
         <label
-          >Columns<input id="width" type="number" min="1" max="19" value="5"
+          >Columns<input id="width" type="number" min="1" max="32" value="5"
         /></label>
         <label
-          >Rows<input id="height" type="number" min="1" max="19" value="5"
+          >Rows<input id="height" type="number" min="1" max="32" value="5"
         /></label>
         <label
           >Winning length<input
             id="length"
             type="number"
             min="2"
-            max="19"
+            max="32"
             value="4"
         /></label>
         <div class="actions">

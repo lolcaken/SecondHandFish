@@ -86,6 +86,34 @@ const { chromium } = require("playwright"),
     assert(
       await page.evaluate(() => document.documentElement.scrollWidth <= 320),
     );
+    await page.tap("#analysis");
+    await page.selectOption("#preset", { index: 10 });
+    await page.fill("#width", "32");
+    await page.fill("#height", "24");
+    await page.fill("#length", "20");
+    await page.tap("#dimensions .primary");
+    await page.waitForSelector('#board button[aria-label="AF24"]');
+    await page.tap("#settings");
+    await page.fill("#ms", "1");
+    assert(
+      await page.locator("#ms").evaluate((input) => input.checkValidity()),
+    );
+    await page.fill("#ms", "120000");
+    assert(
+      await page.locator("#ms").evaluate((input) => input.checkValidity()),
+    );
+    await page.fill("#ms", "0");
+    await page.tap("#options .primary");
+    await page.waitForSelector('#status:text-is("Complete")');
+    await page.tap("#settings");
+    await page.check("#unlimited");
+    assert(await page.locator("#ms").isDisabled());
+    await page.tap("#options .primary");
+    await page.tap("#pause");
+    await page.waitForSelector('#status:text-is("Paused")');
+    assert(
+      await page.evaluate(() => document.documentElement.scrollWidth <= 320),
+    );
     assert.deepEqual(errors, []);
     console.log("Touch checks passed", page.url());
   } finally {

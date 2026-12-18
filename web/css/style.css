@@ -1016,9 +1016,24 @@ nav #help .icon {
 #board button:not(.best) .rank {
   background: color-mix(in srgb, var(--blue) 20%, var(--panel));
   color: var(--text);
-  outline: 1px solid color-mix(in srgb,var(--blue) 48%,transparent);
+  outline: 1px solid color-mix(in srgb, var(--blue) 48%, transparent);
 }
 #board.tiles button .rank {
   width: clamp(20px, 44cqw, 42px);
   font-size: clamp(12px, 24cqw, 17px);
+}
+
+#boardscroll.oversized {
+  max-height: min(65vh, 640px);
+  max-width: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 3px 2px 3px 24px;
+}
+#boardscroll.oversized #surface {
+  max-width: none;
+}
+#thinking-note {
+  display: block;
+  color: var(--muted);
 }

@@ -28,10 +28,10 @@ onmessage = async ({ data: { game: g, opt: o } }) => {
     }
     const send = (s, done = false) =>
       postMessage({ report: JSON.parse(s), done });
-    const depth = [1, 2, 3, 4, 5, 7, 10, 60, 120, 9][o.level];
-    const result = p.analyze(depth, o.ms, o.mb, o.pv, 4294967295, (s) =>
-      send(s),
-    );
+    const unlimited = o.mode === 0 && o.unlimited;
+    const depth = unlimited ? 120 : [1, 2, 3, 4, 5, 7, 10, 60, 120, 9][o.level];
+    const time = unlimited ? Infinity : o.ms;
+    const result = p.analyze(depth, time, o.mb, o.pv, Infinity, (s) => send(s));
     send(result, true);
     p.free();
   } catch (e) {

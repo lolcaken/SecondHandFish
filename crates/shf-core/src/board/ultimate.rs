@@ -75,14 +75,52 @@ impl Board {
                 }
             }
         }
-        if self.meta.closed & (1 << target) != 0 {
-            p[4] -= 300
-        } else if target != s
-            && self
-                .winning_moves(1 - self.turn())
-                .any(|q| sector(q) == target)
+        let other = 1 - self.turn();
+        let closed_destination = self.meta.closed & (1 << target) != 0;
+        let sectors = if closed_destination {
+            !self.meta.closed
+        } else {
+            1 << target
+        };
+        let critical = self.macro_targets(other) & sectors;
+        if critical != 0
+            && self.winning_moves(other).any(|q| {
+                let bit = 1 << sector(q);
+                critical & bit != 0 && q != i
+            })
         {
-            p[4] -= 450
+            // The opponent can usually finish the macro line from this destination.
+            // This ordering hint is verified by search after the move is made.
+            p[4] -= 1_500;
+        } else if closed_destination {
+            p[4] -= 300;
+        } else if target != s && self.winning_moves(other).any(|q| sector(q) == target) {
+            p[4] -= 450;
         }
+    }
+}
+
+impl Board {
+    pub(crate) fn macro_targets(&self, side: usize) -> u16 {
+        let owned = self.meta.won[side];
+        if owned.count_ones() < 2 {
+            return 0;
+        }
+        TRIPLES.iter().fold(0, |targets, &line| {
+            if (line & owned).count_ones() == 2 {
+                targets | (line & !self.meta.closed)
+            } else {
+                targets
+            }
+        })
+    }
+
+    pub(crate) fn ultimate_win_now(&self) -> Option<usize> {
+        let targets = self.macro_targets(self.turn());
+        if targets == 0 || self.meta.next.is_some_and(|s| targets & (1 << s) == 0) {
+            return None;
+        }
+        self.winning_moves(self.turn())
+            .find(|&m| targets & (1 << sector(m)) != 0 && self.legal(m))
     }
 }

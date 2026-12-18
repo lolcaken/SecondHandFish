@@ -1,6 +1,7 @@
 //! Bounded best-first proof-number search. Silence on failure is essential:
 //! restricting the attacker's choices cannot disprove a win.
 use crate::Board;
+mod continuous;
 const MAX: u32 = 1_000_000;
 struct Node {
     m: usize,
@@ -17,7 +18,7 @@ impl Node {
             children: vec![],
         }
     }
-    fn expand(&mut self, b: &mut Board, attack: bool, wide: bool, depth: u8) {
+    fn expand(&mut self, b: &mut Board, attack: bool, depth: u8) {
         if self.children.is_empty() {
             if b.result() != 0 || depth == 0 {
                 let win = b.result() != 0 && b.result() != 3 && !attack;
@@ -35,7 +36,7 @@ impl Node {
                 if z > 0 {
                     block = Some(i)
                 }
-                if !attack || x > 0 || wide && b.creates_three(i) {
+                if !attack || x > 0 || b.creates_three(i) {
                     choices.push((x * 10 + y, i))
                 }
             }
@@ -58,7 +59,7 @@ impl Node {
                 .min_by_key(|c| if attack { c.p } else { c.d })
                 .unwrap();
             b.play(child.m).unwrap();
-            child.expand(b, !attack, wide, depth - 1);
+            child.expand(b, !attack, depth - 1);
             b.undo();
         }
         let (mut p, mut d) = (MAX, 0u32);
@@ -71,25 +72,36 @@ impl Node {
     }
 }
 pub fn prove(b: &mut Board, limit: u64, mut tick: impl FnMut() -> bool) -> Option<Vec<usize>> {
-    for wide in [false, true] {
-        let mut root = Node::new(0);
-        for _ in 0..limit / 2 {
-            if !tick() {
-                return None;
+    let mut remaining = limit / 2;
+    for attacks in [2, 4, 7] {
+        let mut step = || {
+            if remaining == 0 {
+                return false;
             }
-            root.expand(b, true, wide, 13);
-            if root.p == 0 {
-                let mut pv = vec![];
-                let mut n = &root;
-                while let Some(c) = n.children.iter().find(|c| c.p == 0) {
-                    pv.push(c.m);
-                    n = c
-                }
-                return Some(pv);
+            remaining -= 1;
+            tick()
+        };
+        if let Some(pv) = continuous::win(b, attacks, &mut step) {
+            return Some(pv);
+        }
+    }
+    let mut root = Node::new(0);
+    for _ in 0..limit / 2 {
+        if !tick() {
+            return None;
+        }
+        root.expand(b, true, 13);
+        if root.p == 0 {
+            let mut pv = vec![];
+            let mut n = &root;
+            while let Some(c) = n.children.iter().find(|c| c.p == 0) {
+                pv.push(c.m);
+                n = c;
             }
-            if root.d == 0 {
-                break;
-            }
+            return Some(pv);
+        }
+        if root.d == 0 {
+            break;
         }
     }
     None

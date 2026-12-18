@@ -26,6 +26,8 @@ pub struct Board {
     vacant: Vec<u16>,
     threats: Vec<[u8; 2]>,
     winning: [Bits; 2],
+    fork_count: Vec<[u8; 2]>,
+    forks: [Bits; 2],
     pub(crate) urgent: usize,
     pub(crate) pressure: i32,
     hash: u64,
@@ -78,6 +80,8 @@ impl Board {
                 .collect(),
             threats: vec![[0; 2]; n],
             winning: [Bits::default(); 2],
+            fork_count: vec![[0; 2]; n],
+            forks: [Bits::default(); 2],
             g: Arc::new(g),
             bits: [Bits::default(); 2],
             sum: 0,
@@ -104,7 +108,7 @@ impl Board {
         self.meta.result
     }
     pub fn hash(&self) -> u64 {
-        self.hash ^ key(800 + self.meta.next.unwrap_or(9) as u64)
+        self.hash ^ key(2 * (MAX_SIDE * MAX_SIDE) as u64 + self.meta.next.unwrap_or(9) as u64)
     }
     pub fn cell(&self, i: usize) -> u8 {
         if self.bits[0].has(i) {
@@ -144,12 +148,15 @@ impl Board {
         (0..self.size()).filter(|&i| self.legal(i))
     }
     fn update(&mut self, i: usize, t: usize, add: bool) -> bool {
-        self.bits[t].toggle(i);
         self.hash ^= key((2 * i + t) as u64);
         let mut won = false;
-        for &l in &self.g.through[i] {
-            let c = &mut self.counts[l];
-            let v = value(*c, self.r.k);
+        for affected in 0..self.g.through[i].len() {
+            let l = self.g.through[i][affected];
+            let mut c = self.counts[l];
+            let v = value(c, self.r.k);
+            if v.abs() == 110 && !self.r.ultimate {
+                self.update_fork_count(l, i, add, usize::from(v < 0), false);
+            }
             self.sum -= v;
             if v.abs() == 1600 {
                 self.urgent -= 1;
@@ -167,7 +174,11 @@ impl Board {
             } else {
                 c[t] -= 1
             }
-            let v = value(*c, self.r.k);
+            self.counts[l] = c;
+            let v = value(c, self.r.k);
+            if v.abs() == 110 && !self.r.ultimate {
+                self.update_fork_count(l, i, !add, usize::from(v < 0), true);
+            }
             self.sum += v;
             if v.abs() == 1600 {
                 self.urgent += 1;
@@ -181,7 +192,48 @@ impl Board {
             self.pressure += if v.abs() == 110 { v.signum() } else { 0 };
             won |= c[t] as usize == self.r.k;
         }
+        self.bits[t].toggle(i);
         won
+    }
+
+    // The occupancy bit is toggled after all affected windows are updated.
+    // Measure the state of the played cell separately for the old and new counts.
+    fn update_fork_count(
+        &mut self,
+        line: usize,
+        played: usize,
+        played_empty: bool,
+        side: usize,
+        insert: bool,
+    ) {
+        let occupied = [&self.bits[0], &self.bits[1]];
+        let empty = self.g.lines[line].iter().copied().filter(|&cell| {
+            if cell == played {
+                played_empty
+            } else {
+                !occupied[0].has(cell) && !occupied[1].has(cell)
+            }
+        });
+        for cell in empty {
+            let count = &mut self.fork_count[cell][side];
+            if insert {
+                *count += 1;
+                if *count == 2 {
+                    self.forks[side].toggle(cell);
+                }
+            } else {
+                if *count == 2 {
+                    self.forks[side].toggle(cell);
+                }
+                *count -= 1;
+            }
+        }
+    }
+
+    pub(crate) fn fork_moves(&self, side: usize) -> impl Iterator<Item = usize> + '_ {
+        self.forks[side]
+            .cells(self.size())
+            .filter(move |&cell| self.patterns(cell)[2 + (self.turn() ^ side)] >= 2)
     }
     pub fn play(&mut self, i: usize) -> Result<(), String> {
         if !self.legal(i) {
@@ -268,20 +320,11 @@ impl Board {
     }
     pub(crate) fn near(&self, i: usize) -> bool {
         let neighborhood = &self.g.nearby[i].0;
-        (0..6).any(|w| (self.bits[0].0[w] | self.bits[1].0[w]) & neighborhood[w] != 0)
+        (0..self.size().div_ceil(64))
+            .any(|w| (self.bits[0].0[w] | self.bits[1].0[w]) & neighborhood[w] != 0)
     }
     pub(crate) fn winning_moves(&self, t: usize) -> impl Iterator<Item = usize> + '_ {
-        self.winning[t].0.iter().enumerate().flat_map(|(j, &mask)| {
-            let mut word = mask;
-            std::iter::from_fn(move || {
-                if word == 0 {
-                    return None;
-                }
-                let pos = word.trailing_zeros() as usize;
-                word &= word - 1;
-                Some(j * 64 + pos)
-            })
-        })
+        self.winning[t].cells(self.size())
     }
     pub(crate) fn patterns(&self, i: usize) -> [i32; 5] {
         let t = self.turn();
@@ -294,7 +337,8 @@ impl Board {
         ];
         let mut seen = [Bits::default(); 2];
         let mut threes = [0i32, 0];
-        for &l in &self.g.through[i] {
+        for affected in 0..self.g.through[i].len() {
+            let l = self.g.through[i][affected];
             let c = self.counts[l];
             if c == [0, 0] {
                 if self.r.k == 2 {
@@ -384,7 +428,7 @@ mod checks {
                     break;
                 }
                 b.play(list[step * 97 % list.len()]).unwrap();
-                let mut z = key(800 + b.meta.next.unwrap_or(9) as u64);
+                let mut z = key(2 * (MAX_SIDE * MAX_SIDE) as u64 + b.meta.next.unwrap_or(9) as u64);
                 for i in 0..b.size() {
                     if b.cell(i) > 0 {
                         z ^= key((i * 2 + b.cell(i) as usize - 1) as u64)

@@ -19,7 +19,11 @@ fn rules(a: &[&str]) -> Result<Rules, String> {
         [] => Rules::new(3, 3, 3),
         ["ultimate"] => Ok(Rules::ultimate()),
         ["gomoku"] => Rules::new(15, 15, 5),
-        [w, h, k] => Rules::new(num(w, 1, 19)?, num(h, 1, 19)?, num(k, 2, 19)?),
+        [w, h, k] => Rules::new(
+            num(w, 1, MAX_SIDE)?,
+            num(h, 1, MAX_SIDE)?,
+            num(k, 2, MAX_SIDE)?,
+        ),
         _ => Err("use W H K or ultimate".into()),
     }
 }
@@ -27,7 +31,7 @@ fn configure(l: &mut Limits, k: &str, v: &str) -> Result<(), String> {
     match k.to_ascii_lowercase().as_str() {
         "depth" => l.depth = num(v, 1, 120)?,
         "nodes" => l.nodes = num(v, 1, u64::MAX)?,
-        "movetime" => l.ms = num(v, 1, u64::MAX)?,
+        "movetime" => l.ms = num(v, 0, u64::MAX)?,
         "hash" => l.mb = num(v, 1, 512)?,
         "threads" => l.threads = num(v, 1, 16)?,
         "multipv" => l.pv = num(v, 1, 361)?,

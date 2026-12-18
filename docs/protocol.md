@@ -1,6 +1,6 @@
 # SHF 1.0
 
-Use one whitespace-delimited command per line. The banner is SecondHandFish 1.0.0. Commands are lowercase. Files A–S run left to right and ranks run down from 1. X plays first. Errors begin with `info string error`.
+Use one whitespace-delimited command per line. The banner is SecondHandFish 1.0.0. Commands are lowercase. Files A–AF run left to right on boards up to 32 columns and ranks run down from 1. X plays first. Errors begin with `info string error`.
 
 | Command | Meaning |
 |---|---|

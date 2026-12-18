@@ -89,7 +89,40 @@ impl Engine<'_> {
                 return Some(p as i32 + 2 - WIN);
             }
         }
-        if d == 0 && (self.l.exact || ext == 0 || block.is_none()) {
+        if b.r.ultimate
+            && let Some(i) = b.ultimate_win_now()
+        {
+            self.paths[p].push(i);
+            return Some(WIN - p as i32 - 1);
+        }
+        // A fork is a forced win when two different squares complete the
+        // line and the opponent has no immediate win of their own.
+        let fork = if !b.r.ultimate && block.is_none() {
+            b.fork_moves(b.turn()).next()
+        } else {
+            None
+        };
+        if let Some(fork) = fork {
+            b.play(fork).unwrap();
+            let endpoints = {
+                let attacker = 1 - b.turn();
+                let mut wins = b.winning_moves(attacker);
+                wins.next().zip(wins.next())
+            };
+            b.undo();
+            if let Some((first, second)) = endpoints {
+                self.paths[p].extend([fork, first, second]);
+                return Some(WIN - p as i32 - 3);
+            }
+        }
+        let fork_defense = d == 0
+            && ext >= 5
+            && !self.l.exact
+            && !b.r.ultimate
+            && b.size() <= 64
+            && block.is_none()
+            && b.fork_moves(1 - b.turn()).next().is_some();
+        if d == 0 && !fork_defense && (self.l.exact || ext == 0 || block.is_none()) {
             return Some(b.weighted(self.l.weight).clamp(-450000, 450000));
         }
         let cached = if self.l.exact && b.size() > 128 {
@@ -121,27 +154,11 @@ impl Engine<'_> {
                 !self.l.exact,
             )
         }
-        // With no opposing mate-in-one, creating independent winning
-        // endpoints proves a three-ply win. Recheck the endpoints after
-        // making the move before recording a concrete legal reply.
-        if !b.r.ultimate && block.is_none() && buf[0].0 >= 4_000_000 {
-            let m = buf[0].1;
-            b.play(m).unwrap();
-            let pair = {
-                let mut wins = b.winning_moves(1 - b.turn());
-                wins.next().zip(wins.next())
-            };
-            b.undo();
-            if let Some((a, z)) = pair {
-                self.paths[p].extend([m, a, z]);
-                return Some(WIN - p as i32 - 3);
-            }
-        }
         let count = buf.len();
         let old = alpha;
         let mut best = -INF;
         let mut mv = 0;
-        let extend = block.is_some() && ext > 0 && !self.l.exact;
+        let extend = fork_defense || block.is_some() && ext > 0 && !self.l.exact;
         let next = if extend { d } else { d.saturating_sub(1) };
         let remain = ext - u8::from(extend);
         for j in 0..count {
@@ -346,6 +363,9 @@ pub fn search(
         roots.truncate(24.max(l.pv).max(tactical));
     }
     for d in 1..=l.depth.min(left.min(120) as u8) {
+        for engine in &mut engines {
+            engine.table.next_generation();
+        }
         let run = |j: usize, e: &mut Engine| {
             e.stripe(board, d, roots.iter().skip(j).step_by(threads).copied())
         };

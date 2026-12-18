@@ -1,3 +1,5 @@
+pub const MAX_SIDE: usize = 32;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rules {
     pub(crate) w: usize,
@@ -7,8 +9,11 @@ pub struct Rules {
 }
 impl Rules {
     pub fn new(w: usize, h: usize, k: usize) -> Result<Self, String> {
-        if !(1..=19).contains(&w) || !(1..=19).contains(&h) || !(2..=w.max(h)).contains(&k) {
-            return Err("dimensions must be 1..19, K 2..longest side".into());
+        if !(1..=MAX_SIDE).contains(&w)
+            || !(1..=MAX_SIDE).contains(&h)
+            || !(2..=w.max(h)).contains(&k)
+        {
+            return Err("dimensions must be 1..32, K 2..longest side".into());
         }
         Ok(Self {
             w,
@@ -35,20 +40,33 @@ impl Rules {
         self.ultimate
     }
     pub fn index(self, s: &str) -> Option<usize> {
-        let (&x, rest) = s.as_bytes().split_first()?;
-        let x = x.to_ascii_uppercase().checked_sub(b'A')? as usize;
-        if !rest.iter().all(u8::is_ascii_digit) {
+        let split = s.find(|c: char| !c.is_ascii_alphabetic())?;
+        let (file, rank) = s.split_at(split);
+        let mut x = 0usize;
+        for b in file.bytes() {
+            x = x
+                .checked_mul(26)?
+                .checked_add((b.to_ascii_uppercase() - b'A' + 1) as usize)?;
+        }
+        let x = x.checked_sub(1)?;
+        if !rank.bytes().all(|b| b.is_ascii_digit()) {
             return None;
         }
-        let y = std::str::from_utf8(rest)
-            .ok()?
-            .parse::<usize>()
-            .ok()?
-            .checked_sub(1)?;
+        let y = rank.parse::<usize>().ok()?.checked_sub(1)?;
         (x < self.w && y < self.h).then(|| y * self.w + x)
     }
     pub fn name(self, i: usize) -> String {
-        format!("{}{}", (65 + (i % self.w) as u8) as char, 1 + i / self.w)
+        let x = i % self.w;
+        let letter = char::from(b'A' + (x % 26) as u8);
+        if x < 26 {
+            format!("{letter}{}", 1 + i / self.w)
+        } else {
+            format!(
+                "{}{letter}{}",
+                char::from(b'A' + (x / 26 - 1) as u8),
+                1 + i / self.w
+            )
+        }
     }
 }
 pub(crate) fn sector(i: usize) -> usize {

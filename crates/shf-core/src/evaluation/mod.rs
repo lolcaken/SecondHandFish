@@ -1,5 +1,5 @@
 pub fn value([x, o]: [u8; 2], k: usize) -> i32 {
-    if x == 0 && o == 0 || x * o != 0 {
+    if x == 0 && o == 0 || x != 0 && o != 0 {
         return 0;
     }
     let n = x.max(o) as usize;

@@ -35,3 +35,9 @@ On classic boards a small independent search ranks equivalent outcomes by distan
 The incremental board now tracks distinct winning endpoints. A fork needs two separate defenses. An immediate win takes precedence over blocking. Ultimate treats drawn sectors as unavailable for both sides, weighs live macro lines and accounts for which sector the next player must enter.
 
 Each root worker scouts later candidates against its current Kth score. A scout that can enter the top K is searched again. Symmetric positions map the whole variation back to the original coordinates. On unsolved non-Ultimate boards over 36 cells, the selective root keeps at least 24 representatives when available and expands the shortlist for forcing moves or a larger Multi-PV request. Depth comparisons must account for selectivity.
+
+## Tactical search and cache
+
+The search cache keeps two entries per bucket and uses depth, exact bounds, and the age of an entry to choose replacements. This follows the same general approach as Stockfish's [transposition table](https://github.com/official-stockfish/Stockfish/blob/84420a41c37c5a9581a3bdeea5165ba13c2135c0/src/tt.cpp).
+
+Gomoku tracks candidate forks as moves are made and undone. At the search horizon it checks whether a candidate creates two distinct winning squares. A separate search follows consecutive fours. It checks for an immediate counter-win before considering the defender's block. On boards up to 64 cells, search can also extend a leaf to defend against a threatened fork. Ultimate checks whether an immediate sector capture completes the macro line at the legal destination.

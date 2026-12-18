@@ -14,7 +14,7 @@ Open the packaged **SecondHandFish.html** in a modern browser. If local module w
 
 The demo opens on a 3×3 tactic. Press **Vs engine** to face the engine from an empty board. **New game** lets you choose X or O, local two-player, engine matches or analysis. The sliders icon opens the same settings without resetting the position. Click a variation to play it, step through history to review moves or start a new branch, and use the sound icon to mute cues. The arrow option connects successive moves in a variation. Hover over a line to trace it.
 
-The size menu offers 3×3 with K=3, sizes 4–6 with K=4 and sizes 7, 8, 10, 15 and 19 with K=5. Custom sides range from 1 to 19 and K from 2 through the longer side. Freestyle wins include overlines. Ultimate uses a 9×9 grid. Your cell within a sector selects the next sector. Closed destinations allow free choice. Win three sectors in a line.
+The size menu offers 3×3 with K=3, sizes 4–6 with K=4 and sizes 7, 8, 10, 15 and 19 with K=5. Custom sides range from 1 to 32 and K from 2 through the longer side. Freestyle wins include overlines. Ultimate uses a 9×9 grid. Your cell within a sector selects the next sector. Closed destinations allow free choice. Win three sectors in a line.
 
 **Position** copies or imports JSON. For example, `{"w":3,"h":3,"k":3,"u":false,"moves":[0,4,8,6]}` uses zero-based row-major cells. Ultimate requires 9, 9, 3 and true. Rust replays every move before accepting an import.
 
@@ -74,6 +74,10 @@ Visit http://localhost:8100. The packed file is written to target/SecondHandFish
 ## Verify and extend
 
 See [the SHF commands](docs/protocol.md), [search and limitations](docs/architecture.md), [measured results](docs/benchmarks.md), [contribution guide](CONTRIBUTING.md) and [license](LICENSE).
+
+## Search settings
+
+Thinking time accepts **0 ms** for an immediate move and supports longer searches than the old 60-second cap. In Analysis mode, **Unlimited analysis** removes the clock and uses the deepest search setting. Tap Pause to keep the latest completed results. Search can also stop when it solves the position or reaches its depth ceiling. Large custom boards scroll within the board area and use file labels A through AF.
 
 ## Watch, predict and replay
 
