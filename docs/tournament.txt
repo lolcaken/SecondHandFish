@@ -1,0 +1,12 @@
+Tactical 6/6
+random w=12 20/0/0 Elo=inf [287,inf] depth=0.82 nodes=67947 nps=1946454 seconds=0.035
+greedy w=12 13/4/3 Elo=191 [22,360] depth=2.49 nodes=171489 nps=2204765 seconds=0.078
+minimax w=12 4/12/4 Elo=0 [-148,148] depth=3.21 nodes=263248 nps=2616852 seconds=0.101
+alpha-beta w=12 8/4/8 Elo=0 [-148,148] depth=2.80 nodes=168016 nps=2184902 seconds=0.077
+reference w=12 5/10/5 Elo=0 [-148,148] depth=4.50 nodes=2127 nps=8216924 seconds=0.000
+self w=4 9/3/8 Elo=17 [-131,165] depth=2.54 nodes=185992 nps=1863064 seconds=0.100
+self w=20 9/2/9 Elo=0 [-148,148] depth=2.51 nodes=179689 nps=2272286 seconds=0.079
+self w=40 9/2/9 Elo=0 [-148,148] depth=2.51 nodes=180303 nps=2238764 seconds=0.081
+Candidate weight 4 (training set only)
+previous w=12 9/2/9 Elo=0 [-148,148] depth=2.51 nodes=179584 nps=1621113 seconds=0.111
+Peak RSS 2936 KiB
