@@ -8,20 +8,31 @@
 
 **[Play in your browser](https://lolcaken.github.io/SecondHandFish/)** · [Mobile screenshot](docs/mobile.png) · [Benchmark report](docs/benchmarks.md)
 
-On your phone, tap **Play** for an empty board or **New game** to play as O. Tap a square to move. Scroll down for the evaluation, engine lines and move review. Tap the left and right arrows to replay the game. The sound button is beside the theme and settings buttons. Pinch to zoom in on larger grids.
+On your phone, tap **Vs engine** for an empty board or **New game** to play as O. Tap a square to move. Scroll down for the evaluation, engine lines and move review. Tap the left and right arrows to replay the game. The sound button is beside the theme and settings buttons. Pinch to zoom in on larger grids.
 
 Open the packaged **SecondHandFish.html** in a modern browser. If local module workers are restricted, serve its folder with `python3 -m http.server 8100` and visit the file through localhost. No external services, fonts or audio files are needed.
 
-The demo opens on a 3×3 tactic. Press **Play** to face the engine from an empty board. **New game** lets you choose X or O, local two-player, engine matches or analysis. The sliders icon opens the same settings without resetting the position. Click a variation to play it, step through history to review moves or start a new branch, and use the sound icon to mute cues. The arrow option connects successive moves in a variation. Hover over a line to trace it.
+The demo opens on a 3×3 tactic. Press **Vs engine** to face the engine from an empty board. **New game** lets you choose X or O, local two-player, engine matches or analysis. The sliders icon opens the same settings without resetting the position. Click a variation to play it, step through history to review moves or start a new branch, and use the sound icon to mute cues. The arrow option connects successive moves in a variation. Hover over a line to trace it.
 
 The size menu offers 3×3 with K=3, sizes 4–6 with K=4 and sizes 7, 8, 10, 15 and 19 with K=5. Custom sides range from 1 to 19 and K from 2 through the longer side. Freestyle wins include overlines. Ultimate uses a 9×9 grid. Your cell within a sector selects the next sector. Closed destinations allow free choice. Win three sectors in a line.
 
 **Position** copies or imports JSON. For example, `{"w":3,"h":3,"k":3,"u":false,"moves":[0,4,8,6]}` uses zero-based row-major cells. Ultimate requires 9, 9, 3 and true. Rust replays every move before accepting an import.
 
+### Choose a mode
+
+| Mode | Who plays | When to use it |
+| --- | --- | --- |
+| Analysis | You place both X and O | Study a position. The numbers rank candidate moves, and tapping a line plays its first move. |
+| Vs engine | You choose X or O in New game | Practice against Rust. X starts. Undo takes you back to your turn. |
+| Watch | Two engines | Follow a match. Pause to inspect the lines, then resume. |
+| Two players | Two people sharing a device | Pass the phone after each turn. No automatic reply or suggested line. |
+
+Switch to Analysis to study the current board. Selecting a different playing mode starts a new game. Tap **?** for the rules and explanations. The board now lights up winning cells.
+
 ### What the engine knows
 
 * Classic 3×3 always uses exact play. Every one of the 5,478 reachable positions has been checked against independent minimax, including the value after the engine's selected move. Perfect play from the start draws.
-* The empty 4×4 K=4 board draws according to two independent full-depth searches. A generated book stores outcomes through four plies, so it can choose exact moves through ply four. Later moves are subject to search limits.
+* The empty 4×4 K=4 board draws according to two independent full-depth searches. A generated book stores outcomes through four plies, so it can choose exact moves through ply four. From ply four a compact endgame solver can solve the remaining game within budget. A timeout falls back to iterative search.
 * Other positions use bounded search. A proven result applies to the current position. No claim of perfect play applies to unrestricted larger boards or Ultimate.
 * Difficulty changes depth ceilings from 1 through 120 on searched positions. Tablebase hits keep their full strength at every level. The explicit Perfect setting is available on standard 3×3. Short time limits can prevent a full iteration.
 * A move review compares the played move against alternatives. Brilliant rewards a unique winning continuation without a direct win or required block. Great marks a unique top move. Okay can preserve a draw. Miss gives up a win, and Blunder turns a playable position into a loss. Exact refers to the underlying outcomes. The labels are editorial judgments. Estimated reviews use a separate shallow search capped at 250 ms. Revisit earlier moves to review imported larger games.

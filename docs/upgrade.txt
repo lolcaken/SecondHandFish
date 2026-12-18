@@ -1,0 +1,7 @@
+{"seed": 2026, "pairs": 16, "boards": ["5", "7", "10", "15", "ultimate"], "limits": "nodes 2500 movetime 60000", "candidate": "c20e4d8b5e7a7a71e6575f1459f0c0d30c14dff6f028b57685d416e1120fd7fe", "previous": "9f88e95bd144d3afc84bd51737ac3eab1485189e7d5abbbe3bfcca187adec27a"}
+       5  9/18/5  56.2%  candidate depth=4.68 nodes=462976 wall=0.298s  previous depth=3.85 nodes=523934 wall=0.283s
+       7  0/31/1  48.4%  candidate depth=4.56 nodes=1583835 wall=1.883s  previous depth=3.22 nodes=1618414 wall=1.967s
+      10  16/3/13  54.7%  candidate depth=7.16 nodes=1229659 wall=2.122s  previous depth=2.83 nodes=1266460 wall=2.741s
+      15  31/0/1  96.9%  candidate depth=4.03 nodes=300775 wall=0.742s  previous depth=1.81 nodes=402661 wall=1.803s
+ultimate  24/6/2  84.4%  candidate depth=5.72 nodes=1777348 wall=1.397s  previous depth=4.85 nodes=1907153 wall=1.098s
+ overall  80/58/22  68.1%  candidate depth=5.47 nodes=5354593 wall=6.441s  previous depth=3.61 nodes=5718622 wall=7.892s

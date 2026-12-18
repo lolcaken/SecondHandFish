@@ -33,3 +33,18 @@ The reference games start **after** the seeded opening. Some openings already lo
 Relative Elo uses 400 log10(p/(1−p)), counting draws as half points. Intervals transform approximate 95% Wilson score bounds. Endpoints of 0 or 1 produce unbounded estimates. Paired openings are correlated, so these small-sample ranges are descriptive, unsuitable for ranking claims. Training weights 4, 20 and 40 against default 12 yielded a best margin of one game. The default remains unchanged pending independent validation.
 
 The tactical check passed six of six cases, consisting of a broken-line win, a mandatory defense and an open-four combination plus their rotations. This is a smoke test with three distinct patterns. Peak RSS was 2,936 KiB in the tournament run measured using GNU time, with a 1 MiB cache for candidate searches. The 4×4 generator, web browser, and larger TT settings have different memory requirements. There is no established large-board Elo or measured record against expert human players.
+
+## Head-to-head upgrade check
+
+Compared with main at bc4d74a, using 16 seeded openings per board with both colors, one thread, one variation, 1 MiB hash and 2,500 nodes per move. Reproduce with `python3 scripts/match.py /path/to/old target/release/secondhandfish --nodes 2500 --pairs 16`. See [the final run](upgrade.txt) for binary hashes, depths and wall times.
+
+| Board | Wins | Draws | Losses |
+| --- | ---: | ---: | ---: |
+| 5×5 | 9 | 18 | 5 |
+| 7×7 | 0 | 31 | 1 |
+| 10×10 | 16 | 3 | 13 |
+| 15×15 | 31 | 0 | 1 |
+| Ultimate | 24 | 6 | 2 |
+| Total | 80 | 58 | 22 |
+
+The candidate scored 109 of 160 points (68.1%). The strongest gains in this sample were on 15×15 and Ultimate. The 7×7 sample favored the older build by one game. These are small, paired samples using fixed node limits. They do not measure human play or imply the same gain at every time limit.
