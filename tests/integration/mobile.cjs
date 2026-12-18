@@ -21,6 +21,7 @@ const { chromium } = require("playwright"),
       await page.screenshot({ path: "docs/mobile.png", fullPage: true });
     for (const width of [320, 360, 390, 430]) {
       await page.setViewportSize({ width, height: 820 });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert(
         await page.evaluate(
           () =>

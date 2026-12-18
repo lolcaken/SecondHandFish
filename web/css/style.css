@@ -912,3 +912,22 @@ nav #help .icon {
     display: block !important;
   }
 }
+@media (max-width: 500px) {
+  nav strong {
+    min-width: 0;
+    flex: 1;
+    font-size: clamp(13px, 4vw, 17px);
+    gap: 5px;
+  }
+  nav strong img { width: 26px; }
+  nav button { flex: 0 0 38px; min-width: 0 !important; padding: 4px !important; }
+  nav { padding: 0 6px; gap: 0; }
+  .top h1 { font-size: clamp(15px,4.6vw,19px); }
+  .top select { min-width: 0; flex-shrink: 1; }
+  #modes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #modes button { min-width: 0; }
+  footer { flex-wrap: wrap; }
+}
+@media (max-width: 345px) {
+  nav strong img { display: none; }
+}
