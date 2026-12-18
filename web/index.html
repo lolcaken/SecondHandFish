@@ -39,6 +39,17 @@
       <section>
         <article>
           <div class="turn"><b id="turn"></b><span id="rule"></span></div>
+          <div class="watchbar" id="watchbar" hidden>
+            <button id="hold">Pause</button
+            ><button id="step" data-i="right">Step</button>
+            <select id="pace" aria-label="Time to show choices">
+              <option value="500">Fast</option>
+              <option value="1800" selected>Normal</option>
+              <option value="4000">Slow</option>
+            </select>
+            <button id="guess" aria-pressed="false">Predict</button>
+          </div>
+          <div id="challenge" hidden aria-live="polite"></div>
           <div id="surface">
             <div id="board"></div>
             <svg id="arrows"></svg>
@@ -85,6 +96,11 @@
                 aria-label="Next move"
                 data-i="right"
               ></button>
+            </div>
+            <div id="playback" class="watchbar" hidden>
+              <button id="replay" data-i="play">Replay</button
+              ><button id="mistake">Key move</button
+              ><button id="end">Latest</button>
             </div>
             <div id="review"></div>
             <div id="history"></div>
@@ -166,6 +182,19 @@
         board in the same relative position. If that board is closed, they can
         play anywhere open.
       </p>
+      <h3>Watch & predict</h3>
+      <p>
+        Set the pace between moves. Pause to study the numbered choices, then
+        Step to play one move. Predict hides the suggestions until you tap a
+        square. Match the first move to score a point. Equal moves can be just
+        as good.
+      </p>
+      <h3>Review & share</h3>
+      <p>
+        Replay follows recorded moves. Key move jumps to just before a reviewed
+        mistake. Position lets you copy a link with the moves and rules for a
+        friend.
+      </p>
       <h3>Reading the engine</h3>
       <p>
         Numbers on the board rank the moves below. Tap a line to play its first
@@ -199,6 +228,8 @@
     </dialog>
     <dialog id="exchange">
       <h2>Position</h2>
+      <button id="sharelink" data-i="share">Copy position link</button>
+      <p id="linknote" aria-live="polite"></p>
       <textarea aria-label="Position JSON" id="json" rows="6"></textarea>
       <div class="actions">
         <button class="cancel">Close</button><button id="copy">Copy</button

@@ -64,7 +64,7 @@ let game = { ...presets[0], moves: [0, 4, 8, 6] },
 const explanations = [
   "Play either side. Tap a suggested move to explore its line.",
   "You play {side}. The engine replies automatically. Use Undo to try a different move.",
-  "Two engines play both sides. Pause to inspect a position or step back.",
+  "Watch the ranked choices, or tap Predict to guess the engine’s next move.",
   "Take turns on this device. Move reviews appear after each turn.",
 ];
 const modes = Array.from($("modes").children);
@@ -119,7 +119,74 @@ function valid(g) {
   )
     throw Error("Invalid position");
 }
-function run(next = game, sound = false) {
+let readyMove = false,
+  predict = false,
+  answer = null,
+  hits = 0,
+  attempts = 0,
+  replaying = false;
+const predicting = () =>
+  opt.mode === 2 && predict && !state.result && answer === null;
+function schedule() {
+  clearTimeout(timer);
+  if (replaying) {
+    if (!redo.length) {
+      replaying = false;
+      $("replay").innerHTML = icon("play") + "Replay";
+      return;
+    }
+    timer = setTimeout(() => jump(game.moves.length + 1, true), 1000);
+  } else if (readyMove && auto() && !opt.paused && !predicting()) {
+    const selected = report.lines[0].pv[0];
+    timer = setTimeout(
+      () => move(selected),
+      opt.mode === 2 ? Number($("pace").value) : 550,
+    );
+  }
+}
+function controls() {
+  const watch = opt.mode === 2 && !state.result;
+  $("watchbar").hidden = !watch;
+  $("hold").textContent = opt.paused ? "Resume" : "Pause";
+  $("guess").setAttribute("aria-pressed", predict);
+  $("step").disabled = !readyMove || predicting();
+  $("step").textContent = !readyMove ? "Wait…" : "Step";
+  $("challenge").hidden = !watch || !predict;
+  if (watch && predict) {
+    $("challenge").textContent =
+      hits +
+      "/" +
+      attempts +
+      " · " +
+      (answer !== null
+        ? answer
+        : readyMove
+          ? "Tap the move you think ranks first."
+          : "Finding the best move…");
+  }
+  $("pause").innerHTML = icon(opt.paused ? "play" : "pause");
+}
+function choose(i) {
+  if (!auto()) return move(i);
+  if (!predicting() || !readyMove) return;
+  const best = report.lines[0].pv[0];
+  attempts++;
+  if (i === best) hits++;
+  answer =
+    (i === best ? "Correct! " : "You chose " + name(i) + ". ") +
+    "Top move " +
+    name(best) +
+    ". Tap Step.";
+  opt.paused = true;
+  display(true);
+}
+function run(next = game, sound = false, playing = false) {
+  replaying = playing;
+  readyMove = false;
+  answer = null;
+  if (opt.mode !== 2) predict = false;
+  $("step").disabled = true;
+  $("step").textContent = !readyMove ? "Wait…" : "Step";
   valid(next);
   clearTimeout(timer);
   worker?.terminate();
@@ -157,31 +224,37 @@ function run(next = game, sound = false) {
       game = next;
       report = null;
       render();
+      if (replaying) schedule();
     } else {
       report = d.report;
+      readyMove = d.done;
       display(d.done);
-      if (d.done && auto() && !opt.paused)
-        timer = setTimeout(() => move(report.lines[0].pv[0]), 420);
+      if (d.done && !replaying) schedule();
     }
   };
-  w.postMessage({ game: next, opt });
+  w.postMessage({
+    game: next,
+    opt: { ...opt, paused: opt.mode === 2 ? false : opt.paused },
+  });
 }
 function move(i) {
   redo = [];
   run({ ...game, moves: [...game.moves, i] }, true);
 }
 function fresh(p = game) {
+  hits = attempts = 0;
+  predict = false;
   redo = [];
   opt.paused = false;
   if (opt.level === 9 && !(p.w === 3 && p.h === 3 && p.k === 3)) opt.level = 7;
   run({ ...p, moves: [] });
 }
-function jump(n) {
+function jump(n, playing = false) {
   const all = game.moves.concat(redo);
   redo = all.slice(n);
   if (opt.mode === 2 || opt.mode === 1)
     opt.paused = opt.mode === 2 || n % 2 !== opt.side;
-  run({ ...game, moves: all.slice(0, n) });
+  run({ ...game, moves: all.slice(0, n) }, false, playing);
 }
 function render() {
   const { w, h, k, u, moves } = game,
@@ -242,7 +315,7 @@ function render() {
     if (state.winning?.includes(i)) el.classList.add("won");
     if (v) el.classList.add(v === 1 ? "cross" : "ring");
     el.disabled = !legal || auto();
-    el.onclick = () => move(i);
+    el.onclick = () => choose(i);
     b.append(el);
   });
   $("undo").disabled = $("back").disabled = !n;
@@ -268,6 +341,10 @@ function render() {
     btn.onclick = () => jump(j + 1);
     history.append(btn);
   });
+  $("playback").hidden = !(n + redo.length);
+  $("replay").innerHTML =
+    icon(replaying ? "pause" : "play") + (replaying ? "Stop" : "Replay");
+  $("end").disabled = !redo.length;
   historyBadge();
   reviewCard(grades.get(gradesKey(n)));
   const current = history.querySelector(".current");
@@ -302,7 +379,11 @@ function arrow(pv = []) {
   );
 }
 function display(done) {
-  const r = report,
+  controls();
+  if (opt.mode === 2)
+    for (const i of state.legal)
+      $("board").children[i].disabled = !(predicting() && readyMove);
+  const r = predicting() ? null : report,
     lines = r?.lines || [],
     score = lines[0]?.score || 0,
     t = state.turn;
@@ -421,14 +502,10 @@ function display(done) {
     btn.onmouseenter = () => arrow(pv);
     btn.onmouseleave = () => arrow(lines[0].pv);
     $("lines").append(btn);
-    if (opt.hints && opt.mode !== 3 && !auto()) {
+    if (opt.hints && opt.mode !== 3) {
       const cell = $("board").children[pv[0]];
       if (!j) cell.classList.add("best");
-      if (Math.max(game.w, game.h) < 9)
-        cell.innerHTML = '<span class="rank">' + (j + 1) + "</span>";
-      else
-        cell.style.boxShadow =
-          "inset 0 0 0 2px var(--" + (j ? "muted" : "blue") + ")";
+      cell.innerHTML = '<span class="rank">' + (j + 1) + "</span>";
     }
   });
   arrow(lines[0]?.pv);
@@ -460,7 +537,13 @@ $("play").onclick = () => {
 };
 $("pause").onclick = () => {
   opt.paused = !opt.paused;
-  run();
+  if (opt.mode === 2) {
+    replaying = false;
+    $("replay").innerHTML = icon("play") + "Replay";
+    if (!opt.paused && predict) predict = false;
+    display(readyMove);
+    schedule();
+  } else run();
 };
 try {
   document.body.classList.toggle("light", localStorage.shfTheme === "light");
@@ -537,6 +620,7 @@ $("options").onsubmit = (e) => {
   else run();
 };
 $("transfer").onclick = () => {
+  $("linknote").textContent = "";
   $("json").value = JSON.stringify(game);
   $("exchange").showModal();
 };
@@ -557,7 +641,72 @@ $("load").onclick = () => {
     alert("Invalid position");
   }
 };
-run();
+$("hold").onclick = () => $("pause").click();
+$("pace").onchange = schedule;
+$("step").onclick = () => {
+  if (!readyMove || predicting()) return;
+  opt.paused = true;
+  move(report.lines[0].pv[0]);
+};
+$("guess").onclick = () => {
+  predict = !predict;
+  answer = null;
+  opt.paused = true;
+  replaying = false;
+  clearTimeout(timer);
+  display(readyMove);
+};
+$("replay").onclick = () => {
+  opt.mode = 0;
+  opt.paused = false;
+  jump(replaying ? game.moves.length : 0, !replaying);
+};
+$("end").onclick = () => jump(game.moves.length + redo.length);
+$("mistake").onclick = () => {
+  const all = game.moves.concat(redo);
+  const errors = all.map(
+    (_, i) =>
+      grades.get(
+        [game.w, game.h, game.k, game.u, ...all.slice(0, i + 1)].join(","),
+      )?.label,
+  );
+  for (const label of ["Blunder", "Miss", "Mistake", "Inaccuracy"]) {
+    const i = errors.indexOf(label);
+    if (i >= 0) {
+      opt.mode = 0;
+      opt.paused = false;
+      jump(i);
+      $("surface").scrollIntoView({ block: "center" });
+      return;
+    }
+  }
+  fail("No mistakes found in the reviewed moves.");
+};
+$("sharelink").onclick = async () => {
+  const url = new URL(
+    location.protocol === "file:"
+      ? "https://lolcaken.github.io/SecondHandFish/"
+      : location.href,
+  );
+  url.search = "";
+  url.hash = "position=" + btoa(JSON.stringify(game));
+  try {
+    await navigator.clipboard.writeText(url.href);
+    $("linknote").textContent = "Link copied. Opens in Analysis.";
+  } catch {
+    $("linknote").textContent = url.href;
+  }
+};
+if (location.hash.startsWith("#position=")) {
+  try {
+    if (location.hash.length > 3000) throw Error();
+    const { w, h, k, u, moves } = JSON.parse(atob(location.hash.slice(10)));
+    run({ w, h, k, u, moves });
+  } catch {
+    fail("Invalid position link");
+    run();
+  }
+} else run();
 
 function historyBadge() {
   $("history")

@@ -21,7 +21,12 @@ const { chromium } = require("playwright"),
       await page.screenshot({ path: "docs/mobile.png", fullPage: true });
     for (const width of [320, 360, 390, 430]) {
       await page.setViewportSize({ width, height: 820 });
-      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          ),
+      );
       assert(
         await page.evaluate(
           () =>
@@ -54,6 +59,33 @@ const { chromium } = require("playwright"),
     await page.waitForSelector('#count:text-is("1")');
     await page.tap("#pause");
     await page.waitForSelector('#status:text-is("Paused")');
+    await page.waitForSelector("#board .best .rank");
+    assert.equal(await page.locator("#board .rank").count(), 3);
+    const best = await page.getAttribute("#board .best", "aria-label");
+    await page.tap("#guess");
+    assert.equal(await page.locator("#board .rank").count(), 0);
+    await page.tap('[aria-label="' + best + '"]');
+    await page.waitForSelector('#challenge:has-text("Correct")');
+    await page.tap("#step");
+    await page.waitForSelector('#count:text-is("2")');
+    await page.tap("#guess");
+    await page.waitForSelector("#board .rank");
+    await page.tap("#replay");
+    await page.waitForSelector('#count:text-is("0")');
+    await page.waitForSelector('#count:text-is("1")');
+    await page.tap("#end");
+    await page.waitForSelector('#count:text-is("2")');
+    await page.selectOption("#preset", { index: 7 });
+    await page.waitForSelector("#board button:nth-child(225)");
+    await page.waitForSelector("#board .rank");
+    await page.setViewportSize({ width: 320, height: 810 });
+    await page.tap("#modes button:nth-child(3)");
+    await page.waitForSelector("#watchbar");
+    await page.tap("#hold");
+    await page.waitForSelector("#board .rank");
+    assert(
+      await page.evaluate(() => document.documentElement.scrollWidth <= 320),
+    );
     assert.deepEqual(errors, []);
     console.log("Touch checks passed", page.url());
   } finally {

@@ -25,6 +25,11 @@ const { chromium } = require("playwright"),
       await page.getAttribute(".best", "aria-label"),
       native.match(/bestmove (\w+)/)[1],
     );
+    await page.click("#mistake");
+    await page.waitForSelector('#count:text-is("3")');
+    await page.click("#end");
+    await page.waitForSelector('#count:text-is("4")');
+    await page.waitForSelector(".best");
     await page.click(".best");
     await page.waitForSelector('#count:text-is("5")');
     await page.click("#undo");

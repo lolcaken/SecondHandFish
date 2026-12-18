@@ -74,3 +74,11 @@ Visit http://localhost:8100. The packed file is written to target/SecondHandFish
 ## Verify and extend
 
 See [the SHF commands](docs/protocol.md), [search and limitations](docs/architecture.md), [measured results](docs/benchmarks.md), [contribution guide](CONTRIBUTING.md) and [license](LICENSE).
+
+## Watch, predict and replay
+
+Watch now displays the numbered moves as the engines think. Set **Multi-PV** to 3 and turn on **Candidate moves** to see up to three suggestions. A forced line may have just one. **Pause** holds the board while the current search finishes. **Step** then plays exactly one move. The speed selector changes the viewing delay without changing search time.
+
+Select **Predict** to hide the ranking. After the engine finishes, tap your guess. You earn a point for matching its first choice. Other moves can have the same evaluation. Step to the next position or resume automatic play.
+
+**Replay** plays the recorded history in Analysis. **Key move** jumps back to just before the most serious reviewed mistake. **Latest** returns to the end of the recorded line. Playing a different move replaces the remaining moves. Use **Position → Copy position link** to share a replayable snapshot. Rules and moves are stored in the URL fragment. Anyone with the link can see them.
