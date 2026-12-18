@@ -647,3 +647,268 @@ select {
     gap: 6px;
   }
 }
+/* Board workspace */
+[hidden] {
+  display: none !important;
+}
+body:not(.light) {
+  --bg: #0b0e16;
+  --panel: #151a26;
+  --cell: #222b3c;
+  --edge: #293245;
+  --blue: #70c8ff;
+  --red: #ff917d;
+  --tint: #193549;
+  --green: #63e2bc;
+}
+nav strong {
+  font-weight: 750;
+  letter-spacing: -0.9px;
+}
+nav strong img {
+  width: 44px;
+}
+nav #help {
+  margin-left: auto;
+}
+nav #sound {
+  margin: 0;
+}
+.top {
+  margin: 24px 0 16px;
+}
+#modes {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid var(--edge);
+}
+#modes button {
+  padding: 10px 18px 13px;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  font-weight: 600;
+}
+#modes button:hover {
+  color: var(--text);
+}
+#modes button[aria-pressed="true"] {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+#explain,
+#advice,
+#modeText,
+#guide p {
+  color: var(--muted);
+  line-height: 1.55;
+}
+#explain {
+  margin: 12px 0 19px;
+  font-size: 14px;
+}
+#modeText {
+  background: var(--tint);
+  padding: 10px;
+  border-radius: 8px;
+}
+#guide {
+  width: min(92vw, 470px);
+}
+#guide b {
+  color: var(--blue);
+}
+#guide p {
+  margin: 5px 0 15px;
+}
+.primary,
+.primary:hover:not(:disabled) {
+  background: #296be8;
+  box-shadow: inset 0 1px #ffffff38;
+}
+section {
+  gap: 24px;
+  grid-template-columns: 1.17fr 1fr;
+}
+article,
+.panel {
+  border-radius: 16px;
+  box-shadow: 0 6px 24px #0001;
+}
+.turn {
+  height: 56px;
+}
+#board.tiles {
+  background: none;
+  outline: 0;
+  gap: clamp(5px, 0.7vw, 10px);
+}
+#board.tiles button {
+  border-radius: 10%;
+  box-shadow:
+    inset 0 0 0 1px var(--grid),
+    inset 0 -3px #0001;
+}
+#board.tiles .cross {
+  background: color-mix(in srgb, var(--blue) 8%, var(--cell));
+}
+#board.tiles .ring {
+  background: color-mix(in srgb, var(--red) 7%, var(--cell));
+}
+#board.tiles button.best {
+  background: color-mix(in srgb, var(--green) 12%, var(--panel));
+  box-shadow: inset 0 0 0 2px var(--green);
+}
+#board.tiles .best .rank {
+  background: var(--green);
+  color: var(--bg);
+}
+#board button.won {
+  background: color-mix(in srgb, var(--green) 22%, var(--cell));
+  box-shadow: inset 0 0 0 2px var(--green);
+}
+#board button:not(:disabled):hover {
+  background: var(--grid);
+}
+#board .last::after {
+  background: var(--red);
+}
+#board .last.cross::after {
+  background: var(--blue);
+}
+#board .last .mark {
+  animation: land 0.24s ease-out;
+}
+@keyframes land {
+  from {
+    transform: scale(0.7);
+    opacity: 0.5;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+#verdict {
+  font-size: 23px;
+  letter-spacing: -0.6px;
+}
+#verdict span {
+  color: var(--green);
+  font: 600 13px system-ui;
+  letter-spacing: 0;
+}
+#advice {
+  margin: 5px 0;
+  font-size: 14px;
+}
+.meter {
+  height: 6px;
+  margin: 12px 0 15px;
+}
+.line em {
+  font-style: normal;
+  display: inline-block;
+  margin-right: 8px;
+}
+.line {
+  padding: 12px;
+  font-size: 15px;
+}
+.line:first-child {
+  box-shadow: inset 3px 0 var(--green);
+}
+#review b {
+  padding: 3px 8px;
+  background: color-mix(in srgb, var(--grade) 12%, transparent);
+  border-radius: 6px;
+}
+#review small {
+  margin-top: 5px;
+}
+#history small {
+  grid-column: 1/-1;
+  padding: 12px 0;
+}
+#history {
+  position: relative;
+}
+@media (max-width: 850px) {
+  section {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  nav strong {
+    font-size: 17px;
+    gap: 7px;
+    letter-spacing: -0.8px;
+  }
+  nav strong img {
+    width: 33px;
+  }
+  nav button {
+    min-width: 36px !important;
+    min-height: 44px;
+    padding: 4px;
+  }
+  #modes {
+    gap: 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  #modes button {
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12px;
+    padding: 7px 0;
+  }
+  #explain {
+    font-size: 13px;
+    margin: 10px 2px 12px;
+  }
+  .top {
+    margin: 13px 0;
+  }
+  .turn {
+    height: 46px;
+  }
+  #verdict {
+    font-size: 19px;
+  }
+  #history {
+    max-height: 138px;
+  }
+  article {
+    padding: 0 21px;
+  }
+  .actions {
+    padding: 10px 0;
+  }
+}
+@media (max-width: 360px) {
+  nav strong {
+    font-size: 15px;
+  }
+  nav strong img {
+    width: 25px;
+  }
+  #modes button {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+nav #help .icon {
+  display: block !important;
+}
+@media (max-width: 420px) {
+  nav #help svg.icon {
+    display: block !important;
+  }
+}

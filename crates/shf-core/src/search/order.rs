@@ -24,15 +24,25 @@ impl Order {
         tt: Option<usize>,
         out: &mut Vec<(i32, usize)>,
         weight: i32,
+        selective: bool,
     ) {
         out.clear();
         let counter = b.last().map(|m| self.counter[m]);
+        let prune = selective && !b.r.ultimate && b.size() > 36 && b.ply() != 0;
+        let mut tactical_count = 0;
         for i in b.moves() {
+            if prune && !b.near(i) {
+                continue;
+            }
             let [a, z, x, y, c] = b.patterns(i);
             let tactical = if a > 0 {
                 9000000
             } else if z > 0 {
                 8000000
+            } else if x >= 2 && !b.r.ultimate {
+                4000000
+            } else if y >= 2 && !b.r.ultimate {
+                2500000 + x * 50000
             } else if x > 0 {
                 400000 + x * 20000 + y * 5000
             } else if y > 0 {
@@ -49,40 +59,53 @@ impl Order {
             } else {
                 0
             };
+            tactical_count += usize::from(tactical > 0 || bonus >= 900000);
             out.push((
                 tactical + bonus + c * weight + self.history[i + b.turn() * b.size()],
                 i,
             ))
         }
+        if prune {
+            let count = (8 + d as usize * 2).max(tactical_count);
+            if count < out.len() {
+                out.select_nth_unstable_by(count, |a, b| b.cmp(a));
+                out.truncate(count)
+            }
+        }
         out.sort_unstable_by(|a, b| b.cmp(a));
     }
 }
-/// Only use transformations that preserve every stone's colour.
-pub(super) fn orbits(b: &Board) -> Vec<usize> {
+pub(super) fn transform(b: &Board, i: usize, t: u8) -> usize {
     let (w, h, _) = b.r.dimensions();
-    let mut rep: Vec<_> = (0..b.size()).collect();
-    if b.r.ultimate {
-        return rep;
+    let (mut x, mut y) = (i % w, i / w);
+    if t & 1 > 0 {
+        x = w - 1 - x
     }
-    for t in 1..if w == h { 8 } else { 4 } {
-        let map = |i: usize| {
-            let (mut x, mut y) = (i % w, i / w);
-            if t & 1 > 0 {
-                x = w - 1 - x
-            }
-            if t & 2 > 0 {
-                y = h - 1 - y
-            }
-            if t & 4 > 0 {
-                std::mem::swap(&mut x, &mut y)
-            }
-            y * w + x
-        };
-        if (0..b.size()).all(|i| b.cell(i) == b.cell(map(i))) {
-            for (i, r) in rep.iter_mut().enumerate() {
-                *r = (*r).min(map(i))
+    if t & 2 > 0 {
+        y = h - 1 - y
+    }
+    if t & 4 > 0 {
+        std::mem::swap(&mut x, &mut y)
+    }
+    y * w + x
+}
+/// Only use transformations that preserve every stone's colour.
+/// Keep the forward map for reconstructing complete symmetric variations.
+pub(super) fn orbits(b: &Board) -> (Vec<usize>, Vec<u8>) {
+    let mut rep: Vec<_> = (0..b.size()).collect();
+    let mut transforms = vec![0; b.size()];
+    if !b.r.ultimate {
+        for t in 1..if b.r.w == b.r.h { 8 } else { 4 } {
+            if (0..b.size()).all(|i| b.cell(i) == b.cell(transform(b, i, t))) {
+                for i in 0..b.size() {
+                    let j = transform(b, i, t);
+                    if i < rep[j] {
+                        rep[j] = i;
+                        transforms[j] = t
+                    }
+                }
             }
         }
     }
-    rep
+    (rep, transforms)
 }

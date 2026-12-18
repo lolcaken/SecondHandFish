@@ -20,7 +20,11 @@ pub fn review(after: &Board) -> Option<Review> {
             exact: before.ply() >= 4 || tablebase::four(&before).is_none(),
             depth: 3,
             ms: 250,
-            nodes: 25000,
+            nodes: if before.rules().dimensions() == (4, 4, 4) {
+                u64::MAX
+            } else {
+                25000
+            },
             mb: 1,
             ..Limits::default()
         },
@@ -31,8 +35,9 @@ pub fn review(after: &Board) -> Option<Review> {
         return None;
     }
     let best = r.lines[0].pv[0];
-    let exact =
-        before.rules().classic() || (before.ply() < 4 && tablebase::four(&before).is_some());
+    let exact = before.rules().classic()
+        || (before.rules().dimensions() == (4, 4, 4) && r.depth as usize == 16 - before.ply())
+        || (before.ply() < 4 && tablebase::four(&before).is_some());
     let v = r.lines[0].score;
     let only = r.lines.get(1).is_some_and(|line| line.score < v);
     let s = r.lines.drain(..).find(|line| line.pv[0] == played)?.score;

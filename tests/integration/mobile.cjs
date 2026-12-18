@@ -29,6 +29,9 @@ const { chromium } = require("playwright"),
         ),
       );
     }
+    await page.tap("#help");
+    await page.waitForSelector("#guide[open]");
+    await page.tap("#guide .cancel");
     await page.tap("#play");
     await page.waitForSelector('#count:text-is("0")');
     await page.tap('[aria-label="A1"]');
@@ -45,6 +48,11 @@ const { chromium } = require("playwright"),
       await page.waitForSelector('#count:text-is("' + (j + 1) + '")');
     }
     await page.waitForSelector('#turn:text-is("X wins")');
+    assert.equal(await page.locator("#board .won").count(), 3);
+    await page.tap("#modes button:nth-child(3)");
+    await page.waitForSelector('#count:text-is("1")');
+    await page.tap("#pause");
+    await page.waitForSelector('#status:text-is("Paused")');
     assert.deepEqual(errors, []);
     console.log("Touch checks passed", page.url());
   } finally {

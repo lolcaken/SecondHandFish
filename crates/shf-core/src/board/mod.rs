@@ -1,9 +1,11 @@
 use crate::{bitboard::Bits, evaluation::value, hashing::key, rules::*};
 use std::sync::Arc;
+mod ultimate;
 struct Geometry {
     through: Vec<Vec<usize>>,
     lines: Vec<Vec<usize>>,
     center: Vec<i32>,
+    nearby: Vec<Bits>,
 }
 #[derive(Clone, Copy, Default)]
 struct Meta {
@@ -19,6 +21,11 @@ pub struct Board {
     bits: [Bits; 2],
     counts: Vec<[u8; 2]>,
     sum: i32,
+    // XOR of indices of empty cells in each line. When there are just two
+    // left, this gives the other endpoint without rescanning the window.
+    vacant: Vec<u16>,
+    threats: Vec<[u8; 2]>,
+    winning: [Bits; 2],
     pub(crate) urgent: usize,
     pub(crate) pressure: i32,
     hash: u64,
@@ -32,10 +39,16 @@ impl Board {
             through: vec![vec![]; n],
             lines: vec![],
             center: vec![],
+            nearby: vec![Bits::default(); n],
         };
         for i in 0..n {
             let x = (i % r.w) as i32;
             let y = (i / r.w) as i32;
+            for ny in (y - 2).max(0)..=(y + 2).min(r.h as i32 - 1) {
+                for nx in (x - 2).max(0)..=(x + 2).min(r.w as i32 - 1) {
+                    g.nearby[i].toggle(ny as usize * r.w + nx as usize);
+                }
+            }
             g.center
                 .push(40 - (2 * x + 1 - r.w as i32).abs() - (2 * y + 1 - r.h as i32).abs());
             for (dx, dy) in [(1, 0), (0, 1), (1, 1), (-1, 1)] {
@@ -58,6 +71,13 @@ impl Board {
         Self {
             r,
             counts: vec![[0; 2]; g.lines.len()],
+            vacant: g
+                .lines
+                .iter()
+                .map(|line| line.iter().fold(0, |x, &i| x ^ i as u16))
+                .collect(),
+            threats: vec![[0; 2]; n],
+            winning: [Bits::default(); 2],
             g: Arc::new(g),
             bits: [Bits::default(); 2],
             sum: 0,
@@ -131,7 +151,16 @@ impl Board {
             let c = &mut self.counts[l];
             let v = value(*c, self.r.k);
             self.sum -= v;
-            self.urgent -= usize::from(v.abs() == 1600);
+            if v.abs() == 1600 {
+                self.urgent -= 1;
+                let owner = usize::from(v < 0);
+                let q = self.vacant[l] as usize;
+                self.threats[q][owner] -= 1;
+                if self.threats[q][owner] == 0 {
+                    self.winning[owner].toggle(q)
+                }
+            }
+            self.vacant[l] ^= i as u16;
             self.pressure -= if v.abs() == 110 { v.signum() } else { 0 };
             if add {
                 c[t] += 1
@@ -140,7 +169,15 @@ impl Board {
             }
             let v = value(*c, self.r.k);
             self.sum += v;
-            self.urgent += usize::from(v.abs() == 1600);
+            if v.abs() == 1600 {
+                self.urgent += 1;
+                let owner = usize::from(v < 0);
+                let q = self.vacant[l] as usize;
+                self.threats[q][owner] += 1;
+                if self.threats[q][owner] == 1 {
+                    self.winning[owner].toggle(q)
+                }
+            }
             self.pressure += if v.abs() == 110 { v.signum() } else { 0 };
             won |= c[t] as usize == self.r.k;
         }
@@ -186,35 +223,114 @@ impl Board {
             }
     }
     pub fn eval(&self) -> i32 {
-        let mut v = self.sum;
+        if self.result() != 0 {
+            return if self.result() == 3 { 0 } else { -450000 };
+        }
         if self.r.ultimate {
-            v = 0;
-            for (j, c) in self.counts.iter().enumerate() {
-                if self.meta.closed & (1 << sector(self.g.lines[j][0])) == 0 {
-                    v += value(*c, 3)
-                }
+            return self.ultimate_eval();
+        }
+        // Immediate threats dominate static scores even when the horizon
+        // does not allow another extension. Distinct cells matter here.
+        if self.urgent != 0 {
+            if self.winning_moves(self.turn()).next().is_some() {
+                return 400000;
             }
-            for m in TRIPLES {
-                v += 20 * value(self.meta.won.map(|x| (x & m).count_ones() as u8), 3)
+            if self.winning_moves(1 - self.turn()).nth(1).is_some() {
+                return -380000;
             }
         }
-        v.clamp(-400000, 400000) * if self.turn() == 0 { 1 } else { -1 }
+        self.sum.clamp(-300000, 300000) * if self.turn() == 0 { 1 } else { -1 }
+    }
+
+    /// Cell indices of every completed K-window through the last move.
+    /// Ultimate highlights the winning macro sectors in their entirety.
+    pub fn winning_cells(&self) -> Vec<usize> {
+        if !matches!(self.result(), 1 | 2) {
+            return Vec::new();
+        }
+        let t = self.result() as usize - 1;
+        if self.r.ultimate {
+            let mask = TRIPLES
+                .iter()
+                .filter(|&&m| self.meta.won[t] & m == m)
+                .fold(0, |a, m| a | m);
+            return (0..81).filter(|&i| mask & (1 << sector(i)) != 0).collect();
+        }
+        let mut cells = Vec::new();
+        for &l in &self.g.through[self.last().unwrap()] {
+            if self.counts[l][t] as usize == self.r.k {
+                cells.extend_from_slice(&self.g.lines[l])
+            }
+        }
+        cells.sort_unstable();
+        cells.dedup();
+        cells
+    }
+    pub(crate) fn near(&self, i: usize) -> bool {
+        let neighborhood = &self.g.nearby[i].0;
+        (0..6).any(|w| (self.bits[0].0[w] | self.bits[1].0[w]) & neighborhood[w] != 0)
+    }
+    pub(crate) fn winning_moves(&self, t: usize) -> impl Iterator<Item = usize> + '_ {
+        self.winning[t].0.iter().enumerate().flat_map(|(j, &mask)| {
+            let mut word = mask;
+            std::iter::from_fn(move || {
+                if word == 0 {
+                    return None;
+                }
+                let pos = word.trailing_zeros() as usize;
+                word &= word - 1;
+                Some(j * 64 + pos)
+            })
+        })
     }
     pub(crate) fn patterns(&self, i: usize) -> [i32; 5] {
-        let mut p = [0, 0, 0, 0, self.g.center[i]];
         let t = self.turn();
+        let mut p = [
+            self.threats[i][t] as i32,
+            self.threats[i][1 - t] as i32,
+            0,
+            0,
+            self.g.center[i],
+        ];
+        let mut seen = [Bits::default(); 2];
+        let mut threes = [0i32, 0];
         for &l in &self.g.through[i] {
             let c = self.counts[l];
-            for j in 0..2 {
-                if c[1 ^ (t ^ j)] == 0 {
-                    let left = self.r.k - 1 - c[t ^ j] as usize;
-                    match left {
-                        0 => p[j] += 1,
-                        1 => p[2 + j] += 1,
-                        _ => p[4] += if left == 2 { 14 } else { 3 },
+            if c == [0, 0] {
+                if self.r.k == 2 {
+                    p[2] += 1;
+                    p[3] += 1
+                }
+                p[4] += 3;
+                continue;
+            }
+            if c[0] > 0 && c[1] > 0 {
+                continue;
+            }
+            let owner = usize::from(c[1] > 0);
+            let side = t ^ owner;
+            let left = self.r.k - 1 - c[owner] as usize;
+            match left {
+                0 => {}
+                1 => {
+                    let q = self.vacant[l] as usize ^ i;
+                    if !seen[side].has(q) {
+                        seen[side].toggle(q);
+                        p[2 + side] += 1
                     }
                 }
+                2 => threes[side] += 1,
+                3 => p[4] += 8,
+                _ => p[4] += 4,
             }
+        }
+        p[4] += threes[0] * 22
+            + threes[1] * 18
+            + threes[0].min(6).pow(2) * 8
+            + threes[1].min(6).pow(2) * 6;
+        p[4] = p[4].min(1000);
+        if self.r.ultimate {
+            self.sector_priority(i, &mut p)
         }
         p
     }
@@ -284,5 +400,59 @@ mod checks {
                 );
             }
         }
+    }
+}
+#[cfg(test)]
+mod tactics {
+    use super::*;
+    #[test]
+    fn overlapping_windows_are_not_independent() {
+        let mut b =
+            Board::replay(Rules::new(6, 6, 5).unwrap(), &[0, 6, 2, 9, 4, 18, 5, 21]).unwrap();
+        assert_eq!(b.patterns(1)[2], 1);
+        b.play(1).unwrap();
+        assert_eq!(b.winning_moves(0).collect::<Vec<_>>(), vec![3]);
+        assert_eq!(b.urgent, 2);
+        b.play(29).unwrap();
+        assert_eq!(b.eval(), 400000);
+        b.play(3).unwrap();
+        assert_eq!(b.winning_cells(), vec![0, 1, 2, 3, 4, 5]);
+        b.undo();
+        b.undo();
+        b.undo();
+        assert!(b.winning_cells().is_empty());
+        assert_eq!(b.urgent, 0);
+        assert!(b.winning_moves(0).next().is_none());
+    }
+    #[test]
+    fn distinct_winning_points_across_words() {
+        let mut b = Board::replay(Rules::new(15, 15, 5).unwrap(), &[61, 0, 62, 15, 64, 5]).unwrap();
+        assert!(b.near(63));
+        assert!(!b.near(224));
+        assert_eq!(b.patterns(63)[2], 2);
+        b.play(63).unwrap();
+        assert_eq!(b.winning_moves(0).collect::<Vec<_>>(), vec![60, 65]);
+        assert_eq!(b.eval(), -380000);
+        b.play(65).unwrap();
+        assert_eq!(b.winning_moves(0).collect::<Vec<_>>(), vec![60]);
+    }
+    #[test]
+    fn ultimate_highlights_won_sectors() {
+        let mut b = Board::new(Rules::ultimate());
+        for step in 0..81 {
+            let moves = b.moves().collect::<Vec<_>>();
+            if moves.is_empty() {
+                break;
+            }
+            b.play(moves[step * 13 % moves.len()]).unwrap();
+        }
+        let cells = b.winning_cells();
+        assert!(matches!(b.result(), 1 | 2));
+        assert!(cells.len() >= 27);
+        for i in cells {
+            assert_eq!(b.sectors()[sector(i)], b.result())
+        }
+        b.undo();
+        assert!(b.winning_cells().is_empty());
     }
 }

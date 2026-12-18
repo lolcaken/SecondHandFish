@@ -1,4 +1,5 @@
 mod order;
+mod root;
 use crate::{transposition::Cache, *};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -73,7 +74,22 @@ impl Engine<'_> {
         if b.result() != 0 {
             return Some(if b.result() == 3 { 0 } else { p as i32 - WIN });
         }
-        if d == 0 && (self.l.exact || ext == 0 || b.r.ultimate || b.urgent == 0) {
+        // A winning square is a fact even on the horizon. Two distinct
+        // unanswered wins also settle this branch without searching siblings.
+        let mut block = None;
+        if !b.r.ultimate && b.urgent > 0 {
+            if let Some(i) = b.winning_moves(b.turn()).next() {
+                self.paths[p].push(i);
+                return Some(WIN - p as i32 - 1);
+            }
+            let mut losses = b.winning_moves(1 - b.turn());
+            block = losses.next();
+            if let (Some(i), Some(j)) = (block, losses.next()) {
+                self.paths[p].extend([i, j]);
+                return Some(p as i32 + 2 - WIN);
+            }
+        }
+        if d == 0 && (self.l.exact || ext == 0 || block.is_none()) {
             return Some(b.weighted(self.l.weight).clamp(-450000, 450000));
         }
         let cached = if self.l.exact && b.size() > 128 {
@@ -92,24 +108,42 @@ impl Engine<'_> {
             return Some(e.score);
         }
         let buf = &mut self.buffers[p];
-        self.order
-            .generate(b, d, cached.map(|e| e.best as usize), buf, self.l.weight);
-        let forced = buf[0].0 >= 8000000 && !b.r.ultimate;
-        if d == 0 && !forced {
-            return Some(b.weighted(self.l.weight).clamp(-450000, 450000));
+        if let Some(i) = block {
+            buf.clear();
+            buf.push((8000000, i));
+        } else {
+            self.order.generate(
+                b,
+                d,
+                cached.map(|e| e.best as usize),
+                buf,
+                self.l.weight,
+                !self.l.exact,
+            )
         }
-        let mut count = buf.len();
-        if forced {
-            count = 1
-        } else if !self.l.exact && b.size() > 36 && !b.r.ultimate {
-            count = count
-                .min((8 + d as usize * 2).max(buf.iter().take_while(|m| m.0 >= 200000).count()))
+        // With no opposing mate-in-one, creating independent winning
+        // endpoints proves a three-ply win. Recheck the endpoints after
+        // making the move before recording a concrete legal reply.
+        if !b.r.ultimate && block.is_none() && buf[0].0 >= 4_000_000 {
+            let m = buf[0].1;
+            b.play(m).unwrap();
+            let pair = {
+                let mut wins = b.winning_moves(1 - b.turn());
+                wins.next().zip(wins.next())
+            };
+            b.undo();
+            if let Some((a, z)) = pair {
+                self.paths[p].extend([m, a, z]);
+                return Some(WIN - p as i32 - 3);
+            }
         }
+        let count = buf.len();
         let old = alpha;
         let mut best = -INF;
         let mut mv = 0;
-        let next = d.saturating_sub(1);
-        let remain = ext - u8::from(d == 0);
+        let extend = block.is_some() && ext > 0 && !self.l.exact;
+        let next = if extend { d } else { d.saturating_sub(1) };
+        let remain = ext - u8::from(extend);
         for j in 0..count {
             let (priority, i) = self.buffers[p][j];
             b.play(i).unwrap();
@@ -164,7 +198,7 @@ impl Engine<'_> {
     }
     fn root(&mut self, b: &mut Board, i: usize, d: u8, guess: i32) -> Option<Line> {
         b.play(i).unwrap();
-        let mut window = if d > 2 { 120 } else { INF * 2 };
+        let mut window = if d > 2 { 250 } else { INF * 2 };
         let result = loop {
             let Some(v) = self.visit(b, d - 1, -guess - window, -guess + window, 6) else {
                 break None;
@@ -174,7 +208,11 @@ impl Engine<'_> {
                 pv.extend_from_slice(&self.paths[b.ply()]);
                 break Some(Line { score: -v, pv });
             }
-            window *= 4;
+            window = if v.abs() > 500000 {
+                INF * 2
+            } else {
+                window * 4
+            };
         };
         b.undo();
         result
@@ -249,7 +287,7 @@ pub fn search(
     if cfg!(target_arch = "wasm32") {
         threads = 1
     }
-    let reps = order::orbits(&b);
+    let (reps, transforms) = order::orbits(&b);
     let mut engines: Vec<_> = (0..threads)
         .map(|j| Engine {
             start,
@@ -270,7 +308,9 @@ pub fn search(
         })
         .collect();
     let mut moves = vec![];
-    engines[0].order.generate(&b, 0, None, &mut moves, l.weight);
+    engines[0]
+        .order
+        .generate(&b, 0, None, &mut moves, l.weight, false);
     let first = moves[0].1;
     r.lines.push(Line {
         score: b.eval(),
@@ -300,15 +340,14 @@ pub fn search(
         .filter(|(_, i)| reps[*i] == *i)
         .map(|&(_, i)| (i, 0))
         .collect();
+    if !l.exact && !b.r.ultimate && n > 36 {
+        // Keep the entire forcing frontier and a generous quiet shortlist.
+        let tactical = moves.iter().take_while(|m| m.0 >= 200000).count();
+        roots.truncate(24.max(l.pv).max(tactical));
+    }
     for d in 1..=l.depth.min(left.min(120) as u8) {
         let run = |j: usize, e: &mut Engine| {
-            let mut local = board.clone();
-            roots
-                .iter()
-                .skip(j)
-                .step_by(threads)
-                .map(|&(i, g)| e.root(&mut local, i, d, g))
-                .collect::<Option<Vec<_>>>()
+            e.stripe(board, d, roots.iter().skip(j).step_by(threads).copied())
         };
         let results = if threads == 1 {
             run(0, &mut engines[0])
@@ -332,8 +371,18 @@ pub fn search(
         roots.sort_by_key(|x| -x.1);
         for &(_, i) in &moves {
             if reps[i] != i {
-                let score = lines.iter().find(|v| v.pv[0] == reps[i]).unwrap().score;
-                lines.push(Line { score, pv: vec![i] })
+                let Some(line) = lines.iter().find(|v| v.pv[0] == reps[i]) else {
+                    continue;
+                };
+                let pv = line
+                    .pv
+                    .iter()
+                    .map(|&m| order::transform(&b, m, transforms[i]))
+                    .collect();
+                lines.push(Line {
+                    score: line.score,
+                    pv,
+                })
             }
         }
         lines.sort_by_key(|v| -v.score);

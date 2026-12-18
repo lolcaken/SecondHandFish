@@ -13,9 +13,8 @@
         <strong
           ><img src="assets/fish.svg" width="39" alt="" />SecondHandFish</strong
         >
-        <button id="play" data-i="play">Play</button
-        ><button id="analysis" class="active" data-i="pulse">Analysis</button>
-        <button id="sound" aria-label="Toggle sound" data-i="sound"></button
+        <button id="help" aria-label="How to play" data-i="help"></button
+        ><button id="sound" aria-label="Toggle sound" data-i="sound"></button
         ><button id="theme" aria-label="Toggle theme" data-i="sun"></button
         ><button
           id="settings"
@@ -30,6 +29,13 @@
         <select id="preset" aria-label="Board size"></select>
         <button class="primary" id="reset" data-i="plus">New game</button>
       </div>
+      <div id="modes" aria-label="Game modes">
+        <button id="analysis" data-i="pulse">Analysis</button
+        ><button id="play" data-i="cpu">Vs engine</button
+        ><button data-i="watch">Watch</button
+        ><button data-i="local">Two players</button>
+      </div>
+      <div id="explain"></div>
       <section>
         <article>
           <div class="turn"><b id="turn"></b><span id="rule"></span></div>
@@ -57,13 +63,12 @@
             </div>
             <div class="inner">
               <div id="verdict"></div>
+              <div id="advice"></div>
               <div class="meter"><div id="bar"></div></div>
               <div id="stats"></div>
             </div>
             <div class="pv">
-              <div class="label">
-                Principal variations <span id="multi"></span>
-              </div>
+              <div class="label">Best lines <span id="multi"></span></div>
               <div id="lines"></div>
             </div>
           </div>
@@ -86,7 +91,9 @@
           </div>
         </aside>
       </section>
-      <footer>SecondHandFish 1.0.0 <span>Three squares ahead.</span></footer>
+      <footer>
+        SecondHandFish · Rust / WASM <span>Three squares ahead.</span>
+      </footer>
     </main>
     <dialog id="config">
       <form id="options">
@@ -99,6 +106,7 @@
             <option>Human vs human</option>
           </select></label
         >
+        <p id="modeText"></p>
         <label
           >Human plays<select id="side">
             <option>X · first</option>
@@ -119,8 +127,8 @@
           </select></label
         >
         <small id="classicHint"
-          >All levels use exact play on 3×3. Difficulty controls the search
-          depth on larger boards.</small
+          >3×3 always plays perfectly. Larger boards use deeper searches at
+          higher levels.</small
         ><label
           >Thinking time (ms)<input
             id="ms"
@@ -144,6 +152,27 @@
           ><button class="primary">Apply</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="guide">
+      <h2>How to play</h2>
+      <p>
+        X starts. Make a straight line in any direction before your opponent
+        does. The target length appears above the board.
+      </p>
+      <div id="instructions"></div>
+      <h3>Ultimate</h3>
+      <p>
+        Win three small boards in a line. Each square sends your opponent to the
+        board in the same relative position. If that board is closed, they can
+        play anywhere open.
+      </p>
+      <h3>Reading the engine</h3>
+      <p>
+        Numbers on the board rank the moves below. Tap a line to play its first
+        move. A positive score favors the player to move. Only proven results
+        are certain. Tap an earlier move to explore another continuation.
+      </p>
+      <button class="cancel primary">Got it</button>
     </dialog>
     <dialog id="custom">
       <form id="dimensions">

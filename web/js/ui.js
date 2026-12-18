@@ -61,6 +61,38 @@ let game = { ...presets[0], moves: [0, 4, 8, 6] },
     showArrows: false,
     paused: false,
   };
+const explanations = [
+  "Play either side. Tap a suggested move to explore its line.",
+  "You play {side}. The engine replies automatically. Use Undo to try a different move.",
+  "Two engines play both sides. Pause to inspect a position or step back.",
+  "Take turns on this device. Move reviews appear after each turn.",
+];
+const modes = Array.from($("modes").children);
+const describe = (i, side) => explanations[i].replace("{side}", "XO"[side]);
+modes.forEach((btn, i) => {
+  btn.onclick = () => {
+    if (i === opt.mode) return;
+    opt.mode = i;
+    opt.paused = false;
+    if (i === 0) run();
+    else fresh();
+  };
+  $("instructions").insertAdjacentHTML(
+    "beforeend",
+    "<b>" + btn.textContent + "</b><p>" + describe(i, 0) + "</p>",
+  );
+});
+$("help").onclick = () => $("guide").showModal();
+function syncForm() {
+  const m = $("mode").selectedIndex;
+  $("modeText").textContent = describe(m, $("side").selectedIndex);
+  $("side").parentElement.hidden = m !== 1;
+  for (const key of ["level", "ms", "pv", "mb", "hints", "showArrows"]) {
+    $(key).parentElement.hidden = m === 3;
+  }
+  $("classicHint").hidden = m === 3;
+}
+$("mode").onchange = $("side").onchange = syncForm;
 let redo = [],
   state,
   worker,
@@ -154,13 +186,15 @@ function jump(n) {
 function render() {
   const { w, h, k, u, moves } = game,
     n = moves.length;
+  modes.forEach((btn, i) => btn.setAttribute("aria-pressed", i === opt.mode));
+  $("explain").textContent = describe(opt.mode, opt.side);
   $("title").textContent = u ? "Ultimate" : k === 5 ? "Gomoku" : "Tic-Tac-Toe";
   const p = presets.findIndex(
     (a) => a.w === w && a.h === h && a.k === k && a.u === u,
   );
   $("preset").selectedIndex = p < 0 ? presets.length : p;
   $("analysis").classList.toggle("active", !opt.mode);
-  $("play").classList.toggle("active", !!opt.mode);
+  $("play").classList.toggle("active", opt.mode === 1);
   $("rule").textContent = u ? "Win 3 sectors" : k + " in a row";
   $("turn").innerHTML = state.result
     ? ["", "X wins", "O wins", "Draw"][state.result]
@@ -181,6 +215,7 @@ function render() {
     { length: w },
     (_, i) => "<span>" + letter(i) + "</span>",
   ).join("");
+  b.classList.toggle("tiles", Math.max(w, h) <= 6);
   b.replaceChildren();
   state.cells.forEach((v, i) => {
     let el = document.createElement("button"),
@@ -204,6 +239,8 @@ function render() {
           "var(--bg)",
         ][sector];
     }
+    if (state.winning?.includes(i)) el.classList.add("won");
+    if (v) el.classList.add(v === 1 ? "cross" : "ring");
     el.disabled = !legal || auto();
     el.onclick = () => move(i);
     b.append(el);
@@ -233,7 +270,13 @@ function render() {
   });
   historyBadge();
   reviewCard(grades.get(gradesKey(n)));
-  history.scrollTop = history.scrollHeight;
+  const current = history.querySelector(".current");
+  if (current)
+    history.scrollTop =
+      current.offsetTop - history.offsetTop - history.clientHeight / 2 + 20;
+  if (!moves.length)
+    history.innerHTML =
+      "<small>Moves will appear here after the first turn.</small>";
 
   $("pause").innerHTML = icon(opt.paused ? "play" : "pause");
   $("pause").disabled = !!state.result || opt.mode === 3;
@@ -276,18 +319,38 @@ function display(done) {
           : game.w === 3 && game.h === 3 && game.k === 3
             ? "Tablebase"
             : "Complete";
+  const top = lines[0]?.pv;
+  $("advice").textContent = state.result
+    ? "Game complete. Restart or step back to review."
+    : top
+      ? "Top move · " +
+        name(top[0]) +
+        (r.proof === 1 && top.length > 1 && game.w <= 4 && game.h <= 4
+          ? "  ·  Win in " +
+            Math.ceil(top.length / 2) +
+            (top.length > 2 ? " moves" : " move")
+          : "")
+      : opt.paused
+        ? "Resume to continue."
+        : opt.mode === 3
+          ? "Open Analysis to see suggested moves."
+          : "Evaluating position…";
   $("verdict").innerHTML =
-    (winner === 3 || r?.proof === 0
-      ? "Proven draw"
-      : winner
-        ? "Proven win for " + " XO"[winner]
-        : r
-          ? "Evaluation · " + "XO"[t]
-          : opt.paused
-            ? "Paused"
-            : "—") +
+    (state.result
+      ? ["", "X wins", "O wins", "Draw"][state.result]
+      : winner === 3 || r?.proof === 0
+        ? "Proven draw"
+        : winner
+          ? "Proven win for " + " XO"[winner]
+          : r
+            ? "Evaluation · " + "XO"[t]
+            : opt.paused
+              ? "Paused"
+              : opt.mode === 3
+                ? "Local match"
+                : "Thinking…") +
     "<span>" +
-    (r ? (score > 0 ? "+" : "") + score : "") +
+    (r?.proof != null ? "Exact" : r ? (score > 0 ? "+" : "") + score : "") +
     "</span>";
   $("bar").style.width =
     (winner === 1
@@ -298,8 +361,8 @@ function display(done) {
   $("stats").innerHTML = Object.entries({
     Depth: r?.depth,
     Nodes: r?.nodes,
-    NPS: r?.nps,
-    Time: r && r.ms + " ms",
+    NPS: r?.ms ? r.nps : null,
+    Time: r && (r.ms || "&lt;1") + " ms",
     Hash: r && r.hashfull / 10 + "%",
   })
     .map(
@@ -311,7 +374,8 @@ function display(done) {
         "</b></div>",
     )
     .join("");
-  $("multi").textContent = "PV " + opt.pv;
+  $("multi").textContent = lines.length + " / " + opt.pv;
+  $("lines").parentElement.hidden = !lines.length;
   $("lines").replaceChildren();
   Array.from($("board").children).forEach((el) => {
     el.classList.remove("best");
@@ -341,14 +405,23 @@ function display(done) {
       '">' +
       s +
       "</strong><span>" +
-      pv.map(name).join(" &nbsp; ") +
+      pv
+        .map(
+          (cell, index) =>
+            '<em class="' +
+            ((index + t) % 2 ? "o" : "x") +
+            '">' +
+            name(cell) +
+            "</em>",
+        )
+        .join(" ") +
       "</span>";
     btn.disabled = auto();
     btn.onclick = () => move(pv[0]);
     btn.onmouseenter = () => arrow(pv);
     btn.onmouseleave = () => arrow(lines[0].pv);
     $("lines").append(btn);
-    if (opt.hints) {
+    if (opt.hints && opt.mode !== 3 && !auto()) {
       const cell = $("board").children[pv[0]];
       if (!j) cell.classList.add("best");
       if (Math.max(game.w, game.h) < 9)
@@ -372,6 +445,7 @@ $("reset").onclick = () => {
   starting = true;
   $("settings").click();
   $("mode").selectedIndex = opt.mode || 1;
+  syncForm();
 };
 $("analysis").onclick = () => {
   opt.mode = 0;
@@ -379,7 +453,7 @@ $("analysis").onclick = () => {
   run();
 };
 $("play").onclick = () => {
-  if (opt.mode === 0) {
+  if (opt.mode !== 1) {
     opt.mode = 1;
     fresh();
   } else $("settings").click();
@@ -388,7 +462,15 @@ $("pause").onclick = () => {
   opt.paused = !opt.paused;
   run();
 };
-$("theme").onclick = () => document.body.classList.toggle("light");
+try {
+  document.body.classList.toggle("light", localStorage.shfTheme === "light");
+} catch {}
+$("theme").onclick = () => {
+  const light = document.body.classList.toggle("light");
+  try {
+    localStorage.shfTheme = light ? "light" : "dark";
+  } catch {}
+};
 $("preset").onchange = () => {
   let p = presets[$("preset").selectedIndex];
   if (p) fresh(p);
@@ -435,6 +517,7 @@ $("settings").onclick = () => {
             : "value"
       ] = v;
   $("level").options[9].disabled = game.w !== 3 || game.h !== 3 || game.k !== 3;
+  syncForm();
   $("config").showModal();
 };
 $("options").onsubmit = (e) => {
