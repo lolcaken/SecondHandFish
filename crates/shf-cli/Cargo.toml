@@ -1,0 +1,10 @@
+[package]
+name="shf-cli"
+edition="2024"
+version="1.0.0"
+license="GPL-3.0-only"
+[dependencies]
+shf-core={path="../shf-core"}
+[[bin]]
+name="secondhandfish"
+path="src/main.rs"

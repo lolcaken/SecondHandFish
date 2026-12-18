@@ -1,0 +1,357 @@
+mod order;
+use crate::{transposition::Cache, *};
+use serde::Serialize;
+use std::sync::atomic::{AtomicBool, Ordering};
+use web_time::Instant;
+const INF: i32 = 1100000;
+pub const WIN: i32 = 1000000;
+#[derive(Clone, Copy)]
+pub struct Limits {
+    pub depth: u8,
+    pub nodes: u64,
+    pub ms: u64,
+    pub mb: usize,
+    pub threads: usize,
+    pub pv: usize,
+    pub exact: bool,
+    pub weight: i32,
+}
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            depth: 10,
+            nodes: u64::MAX,
+            ms: 1000,
+            mb: 8,
+            threads: 1,
+            pv: 3,
+            exact: false,
+            weight: 12,
+        }
+    }
+}
+#[derive(Serialize, Clone, Debug)]
+pub struct Line {
+    pub score: i32,
+    pub pv: Vec<usize>,
+}
+#[derive(Serialize, Clone, Default, Debug)]
+pub struct Report {
+    pub depth: u8,
+    pub nodes: u64,
+    pub ms: u64,
+    pub nps: u64,
+    pub hashfull: usize,
+    pub lines: Vec<Line>,
+    pub proof: Option<i8>,
+}
+struct Engine<'a> {
+    start: Instant,
+    stop: &'a AtomicBool,
+    l: Limits,
+    nodes: u64,
+    table: Cache,
+    order: order::Order,
+    buffers: Vec<Vec<(i32, usize)>>,
+    paths: Vec<Vec<usize>>,
+}
+impl Engine<'_> {
+    fn tick(&mut self) -> Option<()> {
+        if self.nodes >= self.l.nodes
+            || self.stop.load(Ordering::Relaxed)
+            || self.nodes & 63 == 0 && self.start.elapsed().as_millis() >= self.l.ms as u128
+        {
+            return None;
+        }
+        self.nodes += 1;
+        Some(())
+    }
+    fn visit(&mut self, b: &mut Board, d: u8, mut alpha: i32, beta: i32, ext: u8) -> Option<i32> {
+        self.tick()?;
+        let p = b.ply();
+        self.paths[p].clear();
+        if b.result() != 0 {
+            return Some(if b.result() == 3 { 0 } else { p as i32 - WIN });
+        }
+        if d == 0 && (self.l.exact || ext == 0 || b.r.ultimate || b.urgent == 0) {
+            return Some(b.weighted(self.l.weight).clamp(-450000, 450000));
+        }
+        let cached = if self.l.exact && b.size() > 128 {
+            None
+        } else {
+            self.table.get(b)
+        };
+        if let Some(e) = cached.filter(|e| {
+            d > 0
+                && e.depth >= d
+                && (e.bound == 0
+                    || e.bound > 0 && e.score >= beta
+                    || e.bound < 0 && e.score <= alpha)
+        }) {
+            self.paths[p].push(e.best as usize);
+            return Some(e.score);
+        }
+        let buf = &mut self.buffers[p];
+        self.order
+            .generate(b, d, cached.map(|e| e.best as usize), buf, self.l.weight);
+        let forced = buf[0].0 >= 8000000 && !b.r.ultimate;
+        if d == 0 && !forced {
+            return Some(b.weighted(self.l.weight).clamp(-450000, 450000));
+        }
+        let mut count = buf.len();
+        if forced {
+            count = 1
+        } else if !self.l.exact && b.size() > 36 && !b.r.ultimate {
+            count = count
+                .min((8 + d as usize * 2).max(buf.iter().take_while(|m| m.0 >= 200000).count()))
+        }
+        let old = alpha;
+        let mut best = -INF;
+        let mut mv = 0;
+        let next = d.saturating_sub(1);
+        let remain = ext - u8::from(d == 0);
+        for j in 0..count {
+            let (priority, i) = self.buffers[p][j];
+            b.play(i).unwrap();
+            let result = (|| {
+                if j == 0 {
+                    return self.visit(b, next, -beta, -alpha, remain).map(|s| -s);
+                }
+                let reduce =
+                    !self.l.exact && j >= 5 && d >= 3 && priority < 200000 && !b.r.ultimate;
+                let mut s = -self.visit(b, next - u8::from(reduce), -alpha - 1, -alpha, remain)?;
+                if reduce && s > alpha {
+                    s = -self.visit(b, next, -alpha - 1, -alpha, remain)?
+                }
+                if s > alpha && s < beta {
+                    s = -self.visit(b, next, -beta, -alpha, remain)?
+                }
+                Some(s)
+            })();
+            b.undo();
+            let s = result?;
+            if s > best {
+                mv = i;
+                best = s;
+                let (left, right) = self.paths.split_at_mut(p + 1);
+                let path = &mut left[p];
+                path.clear();
+                path.push(i);
+                path.extend_from_slice(&right[0]);
+            }
+            alpha = alpha.max(s);
+            if alpha >= beta {
+                self.order.record(b, i, d);
+                break;
+            }
+        }
+        if d > 0 {
+            self.table.put(
+                b,
+                d,
+                best,
+                mv,
+                if best <= old {
+                    -1
+                } else if best >= beta {
+                    1
+                } else {
+                    0
+                },
+            )
+        }
+        Some(best)
+    }
+    fn root(&mut self, b: &mut Board, i: usize, d: u8, guess: i32) -> Option<Line> {
+        b.play(i).unwrap();
+        let mut window = if d > 2 { 120 } else { INF * 2 };
+        let result = loop {
+            let Some(v) = self.visit(b, d - 1, -guess - window, -guess + window, 6) else {
+                break None;
+            };
+            if (-v - guess).abs() < window {
+                let mut pv = vec![i];
+                pv.extend_from_slice(&self.paths[b.ply()]);
+                break Some(Line { score: -v, pv });
+            }
+            window *= 4;
+        };
+        b.undo();
+        result
+    }
+}
+fn timed(mut r: Report, start: Instant) -> Report {
+    let elapsed = start.elapsed();
+    r.ms = elapsed.as_millis() as u64;
+    r.nps = (r.nodes as f64 / elapsed.as_secs_f64().max(1e-9)) as u64;
+    r
+}
+pub fn search(
+    board: &Board,
+    mut l: Limits,
+    stop: &AtomicBool,
+    mut info: impl FnMut(&Report),
+) -> Report {
+    let start = Instant::now();
+    let mut b = board.clone();
+    let mut r = Report::default();
+    if b.result() != 0 {
+        r.proof = Some(if b.result() == 3 { 0 } else { -1 });
+        return timed(r, start);
+    }
+    l.pv = l.pv.clamp(1, 361);
+    l.weight = l.weight.clamp(1, 100);
+    if b.r.classic() {
+        r.proof = tablebase::probe(&b);
+        r.nodes = 1;
+        r.depth = (9 - b.ply()) as u8;
+        for i in [4, 0, 2, 6, 8, 1, 3, 5, 7] {
+            if b.legal(i) {
+                b.play(i).unwrap();
+                let mut pv = vec![i];
+                pv.extend(tablebase::line(&mut b, &mut r.nodes));
+                r.nodes += 1;
+                r.lines.push(Line {
+                    score: -i32::from(tablebase::probe(&b).unwrap()) * WIN,
+                    pv,
+                });
+                b.undo()
+            }
+        }
+        r.lines.sort_by_key(|v| -v.score);
+        r.lines.truncate(l.pv);
+        return timed(r, start);
+    }
+    if !l.exact
+        && b.ply() < 4
+        && let Some(v) = tablebase::four(&b)
+    {
+        r.proof = Some(v);
+        r.nodes = 1;
+        r.depth = (16 - b.ply()) as u8;
+        for i in [5, 6, 9, 10, 0, 3, 12, 15, 1, 2, 4, 7, 8, 11, 13, 14] {
+            if b.legal(i) {
+                b.play(i).unwrap();
+                let score = -i32::from(tablebase::four(&b).unwrap()) * WIN;
+                r.nodes += 1;
+                r.lines.push(Line { score, pv: vec![i] });
+                b.undo()
+            }
+        }
+        r.lines.sort_by_key(|v| -v.score);
+        r.lines.truncate(l.pv);
+        return timed(r, start);
+    }
+    let n = b.size();
+    let left = n - b.ply();
+    l.exact |= left <= 9 || n <= 16;
+    let mut threads = l.threads.clamp(1, 16);
+    if cfg!(target_arch = "wasm32") {
+        threads = 1
+    }
+    let reps = order::orbits(&b);
+    let mut engines: Vec<_> = (0..threads)
+        .map(|j| Engine {
+            start,
+            stop,
+            l: Limits {
+                nodes: l.nodes / threads as u64 + u64::from((j as u64) < l.nodes % threads as u64),
+                ..l
+            },
+            nodes: 0,
+            table: Cache::new(l.mb.clamp(1, 512) * 1048576 / threads),
+            order: order::Order {
+                history: vec![0; n * 2],
+                counter: vec![u16::MAX; n],
+                killers: [[u16::MAX; 2]; 32],
+            },
+            buffers: vec![vec![]; n + 1],
+            paths: vec![vec![]; n + 1],
+        })
+        .collect();
+    let mut moves = vec![];
+    engines[0].order.generate(&b, 0, None, &mut moves, l.weight);
+    let first = moves[0].1;
+    r.lines.push(Line {
+        score: b.eval(),
+        pv: vec![first],
+    });
+    // Opening book for odd freestyle boards.
+    if !l.exact && b.ply() == 0 && b.r.k == 5 && b.r.w % 2 == 1 && b.r.h % 2 == 1 && l.pv == 1 {
+        r.lines[0].pv[0] = n / 2;
+        return timed(r, start);
+    }
+    if !l.exact && !b.r.ultimate && b.ply() >= (2 * b.r.k).saturating_sub(5) && moves[0].0 >= 400000
+    {
+        let e = &mut engines[0];
+        let cap = (l.nodes / threads as u64 / 10).min(3000);
+        if let Some(pv) = crate::threats::prove(&mut b, cap, || e.tick().is_some()) {
+            r.lines = vec![Line {
+                score: WIN - pv.len() as i32,
+                pv,
+            }];
+            r.proof = Some(1);
+            r.nodes = e.nodes;
+            return timed(r, start);
+        }
+    }
+    let mut roots: Vec<_> = moves
+        .iter()
+        .filter(|(_, i)| reps[*i] == *i)
+        .map(|&(_, i)| (i, 0))
+        .collect();
+    for d in 1..=l.depth.min(left.min(120) as u8) {
+        let run = |j: usize, e: &mut Engine| {
+            let mut local = board.clone();
+            roots
+                .iter()
+                .skip(j)
+                .step_by(threads)
+                .map(|&(i, g)| e.root(&mut local, i, d, g))
+                .collect::<Option<Vec<_>>>()
+        };
+        let results = if threads == 1 {
+            run(0, &mut engines[0])
+        } else {
+            std::thread::scope(|s| {
+                let jobs: Vec<_> = engines
+                    .iter_mut()
+                    .enumerate()
+                    .map(|(j, e)| s.spawn(move || run(j, e)))
+                    .collect();
+                jobs.into_iter()
+                    .map(|h| h.join().unwrap())
+                    .collect::<Option<Vec<_>>>()
+                    .map(|v| v.into_iter().flatten().collect())
+            })
+        };
+        let Some(mut lines) = results else { break };
+        for (i, g) in &mut roots {
+            *g = lines.iter().find(|v| v.pv[0] == *i).unwrap().score
+        }
+        roots.sort_by_key(|x| -x.1);
+        for &(_, i) in &moves {
+            if reps[i] != i {
+                let score = lines.iter().find(|v| v.pv[0] == reps[i]).unwrap().score;
+                lines.push(Line { score, pv: vec![i] })
+            }
+        }
+        lines.sort_by_key(|v| -v.score);
+        lines.truncate(l.pv);
+        r.lines = lines;
+        r.depth = d;
+        r.nodes = engines.iter().map(|e| e.nodes).sum();
+        r.hashfull = engines.iter().map(|e| e.table.used).sum::<usize>() * 1000
+            / engines.iter().map(|e| e.table.len()).sum::<usize>();
+        if l.exact && (d as usize == left || r.lines[0].score.abs() > 500000) {
+            r.proof = Some(r.lines[0].score.signum() as i8)
+        }
+        r = timed(r, start);
+        info(&r);
+        if r.proof.is_some() || r.lines[0].score > 500000 {
+            break;
+        }
+    }
+    r.nodes = engines.iter().map(|e| e.nodes).sum();
+    timed(r, start)
+}

@@ -1,0 +1,8 @@
+[package]
+name="shf-tools"
+edition="2024"
+version="1.0.0"
+license="GPL-3.0-only"
+[dependencies]
+shf-core={path="../shf-core"}
+shf-reference={path="../shf-reference"}

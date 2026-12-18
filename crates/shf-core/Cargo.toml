@@ -1,0 +1,16 @@
+[package]
+name="shf-core"
+edition="2024"
+version="1.0.0"
+license="GPL-3.0-only"
+[dependencies]
+serde={version="1",features=["derive"]}
+web-time="1"
+[dev-dependencies]
+proptest="1"
+criterion="0.5"
+shf-reference={path="../shf-reference"}
+[[bench]]
+name="engine"
+path="../../benches/engine.rs"
+harness=false
