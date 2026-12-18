@@ -1,0 +1,40 @@
+"""Pack the built demo as one local HTML document with a module worker."""
+import base64
+import json
+from pathlib import Path
+import re
+
+root = Path(__file__).resolve().parents[1]
+web = root / "web"
+
+
+def encode(name):
+    return base64.b64encode((web / name).read_bytes()).decode("ascii")
+
+
+def script(name):
+    return re.sub(r'^import .*?;$', '', (web / 'js' / name).read_text(), flags=re.M)
+
+
+worker = (web / "wasm/shf_wasm.js").read_text()
+worker += "\n" + script("worker.js").replace(
+    "init();",
+    '__wbg_init({module_or_path:Uint8Array.from(atob("'
+    + encode("wasm/shf_wasm_bg.wasm")
+    + '"),c=>c.charCodeAt(0))});',
+)
+ui = "\n".join(map(script, ("icons.js", "audio.js", "ui.js")))
+ui = ("const workerURL = URL.createObjectURL(new Blob([" + json.dumps(worker)
+      + "],{type:'text/javascript'}));\n" +
+      ui.replace('new URL("./worker.js", import.meta.url)', "workerURL"))
+html = (web / 'index.html').read_text().replace(
+    'assets/fish.svg', 'data:image/svg+xml;base64,' + encode("assets/fish.svg")
+).replace(
+    '<link rel="stylesheet" href="css/style.css" />',
+    '<style>' + (web / 'css/style.css').read_text() + '</style>'
+).replace(
+    '<script src="js/ui.js" type="module"></script>',
+    '<script type="module">' + ui + '</script>'
+)
+assert "workerURL," in html and "module_or_path:Uint8Array" in html
+(root / "target/SecondHandFish.html").write_text(html)

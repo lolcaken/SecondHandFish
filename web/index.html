@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SecondHandFish · Tic-Tac-Toe</title>
+    <link rel="icon" href="assets/fish.svg" />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <header>
+      <nav>
+        <strong
+          ><img src="assets/fish.svg" width="39" alt="" />SecondHandFish</strong
+        >
+        <button id="play" data-i="play">Play</button
+        ><button id="analysis" class="active" data-i="pulse">Analysis</button>
+        <button id="sound" aria-label="Toggle sound" data-i="sound"></button
+        ><button id="theme" aria-label="Toggle theme" data-i="sun"></button
+        ><button
+          id="settings"
+          aria-label="Engine settings"
+          data-i="settings"
+        ></button>
+      </nav>
+    </header>
+    <main>
+      <div class="top">
+        <h1 id="title">Tic-Tac-Toe</h1>
+        <select id="preset" aria-label="Board size"></select>
+        <button class="primary" id="reset" data-i="plus">New game</button>
+      </div>
+      <section>
+        <article>
+          <div class="turn"><b id="turn"></b><span id="rule"></span></div>
+          <div id="surface">
+            <div id="board"></div>
+            <svg id="arrows"></svg>
+            <div id="rows"></div>
+            <div id="cols"></div>
+          </div>
+          <div class="actions">
+            <button id="undo" data-i="undo">Undo</button
+            ><button id="restart" data-i="restart">Restart</button
+            ><button id="transfer" data-i="share">Position</button>
+          </div>
+        </article>
+        <aside>
+          <div class="panel">
+            <div class="heading">
+              <i data-i="cpu"></i>Engine analysis <small id="status"></small
+              ><button
+                id="pause"
+                aria-label="Pause or resume analysis"
+                data-i="pause"
+              ></button>
+            </div>
+            <div class="inner">
+              <div id="verdict"></div>
+              <div class="meter"><div id="bar"></div></div>
+              <div id="stats"></div>
+            </div>
+            <div class="pv">
+              <div class="label">
+                Principal variations <span id="multi"></span>
+              </div>
+              <div id="lines"></div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="heading">
+              <i data-i="history"></i>Move history <small id="count"></small
+              ><button
+                id="back"
+                aria-label="Previous move"
+                data-i="left"
+              ></button
+              ><button
+                id="forward"
+                aria-label="Next move"
+                data-i="right"
+              ></button>
+            </div>
+            <div id="review"></div>
+            <div id="history"></div>
+          </div>
+        </aside>
+      </section>
+      <footer>SecondHandFish 1.0.0 <span>Three squares ahead.</span></footer>
+    </main>
+    <dialog id="config">
+      <form id="options">
+        <h2>Game & engine</h2>
+        <label
+          >Mode<select id="mode">
+            <option>Analysis</option>
+            <option>Human vs engine</option>
+            <option>Engine vs engine</option>
+            <option>Human vs human</option>
+          </select></label
+        >
+        <label
+          >Human plays<select id="side">
+            <option>X · first</option>
+            <option>O · second</option>
+          </select></label
+        ><label
+          >Difficulty<select id="level">
+            <option>Beginner</option>
+            <option>Casual</option>
+            <option>Intermediate</option>
+            <option>Advanced</option>
+            <option>Expert</option>
+            <option>Master</option>
+            <option>Grandmaster</option>
+            <option selected>Maximum</option>
+            <option>SecondHandFish Unleashed</option>
+            <option>Perfect play · 3×3</option>
+          </select></label
+        >
+        <small id="classicHint"
+          >All levels use exact play on 3×3. Difficulty controls the search
+          depth on larger boards.</small
+        ><label
+          >Thinking time (ms)<input
+            id="ms"
+            type="number"
+            min="50"
+            max="60000"
+            value="1500"
+        /></label>
+        <label
+          >Hash (MiB)<input id="mb" type="number" min="1" max="128" value="8"
+        /></label>
+        <label
+          >Multi-PV<input id="pv" type="number" min="1" max="10" value="3"
+        /></label>
+        <label
+          >Candidate moves<input type="checkbox" id="hints" checked
+        /></label>
+        <label>Show line arrows<input type="checkbox" id="showArrows" /></label>
+        <div class="actions">
+          <button type="button" class="cancel">Cancel</button
+          ><button class="primary">Apply</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="custom">
+      <form id="dimensions">
+        <h2>Custom board</h2>
+        <label
+          >Columns<input id="width" type="number" min="1" max="19" value="5"
+        /></label>
+        <label
+          >Rows<input id="height" type="number" min="1" max="19" value="5"
+        /></label>
+        <label
+          >Winning length<input
+            id="length"
+            type="number"
+            min="2"
+            max="19"
+            value="4"
+        /></label>
+        <div class="actions">
+          <button type="button" class="cancel">Cancel</button
+          ><button class="primary">Create</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="exchange">
+      <h2>Position</h2>
+      <textarea aria-label="Position JSON" id="json" rows="6"></textarea>
+      <div class="actions">
+        <button class="cancel">Close</button><button id="copy">Copy</button
+        ><button id="load" class="primary">Import</button>
+      </div>
+    </dialog>
+    <div id="error" role="alert"></div>
+    <script src="js/ui.js" type="module"></script>
+  </body>
+</html>
