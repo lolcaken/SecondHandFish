@@ -80,3 +80,21 @@ fn budget() {
         assert!(r.proof.is_none());
     }
 }
+
+#[test]
+fn wide_board_only_fork_defenses_and_counter_win() {
+    let r = Rules::new(32, 32, 5).unwrap();
+    // O can build an open four on row 31. Guard either end, even at zero ms.
+    let moves = [0, 985, 100, 986, 234, 987];
+    let limits = Limits {
+        pv: 1,
+        ms: 0,
+        ..Limits::default()
+    };
+    let stop = AtomicBool::new(false);
+    let b = Board::replay(r, &moves).unwrap();
+    let line = search(&b, limits, &stop, |_| {}).lines.remove(0);
+    assert!([984, 988].contains(&line.pv[0]));
+    let b = Board::replay(r, &[0, 985, 1, 986, 2, 987, 3, 471]).unwrap();
+    assert_eq!(search(&b, limits, &stop, |_| {}).lines[0].pv[0], 4);
+}

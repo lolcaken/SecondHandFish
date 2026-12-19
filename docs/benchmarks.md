@@ -2,7 +2,33 @@
 
 Run on an x86-64 Linux cloud machine reporting AMD EPYC 9V74, stable Rust 1.90.0. These timings depend on the VM, cache and concurrent load. No GPU or hardware-specific compiler flags.
 
-## Criterion
+## Verified opening upgrade vs 0a9855d
+
+The published build at `0a9855d` was archived before development. All games used one worker, 1 MiB of hash per engine, MultiPV 1 and a depth ceiling of 120. Each pair uses the same opening and swaps sides. No position was adjudicated. Reports give the new version's wins, draws and losses. The deterministic node run and clock run use different seeds from development.
+
+| Run | Wins | Draws | Losses | Score |
+| --- | ---: | ---: | ---: | ---: |
+| [Empty K=4 boards](center.txt), 6×6 through 32×32, X only | 27 | 0 | 0 | 100% |
+| Same openings, O only | 4 | 0 | 23 | 14.8% |
+| [Paired openings](equal-nodes.txt), 2,500 nodes each, all 13 settings | 158 | 54 | 100 | 59.3% |
+| Subset of the previous row, K=5 on 19×19, 25×25 and 32×32 | 42 | 0 | 30 | 58.3% |
+| [Clock match](equal-time.txt), 12 ms each, K=5 on the same large boards | 57 | 0 | 15 | 79.2% |
+
+The 19×19 K=5 result was 10 wins and 14 losses at equal nodes and 21 wins and 3 losses on the clock. Opening selection and resource limits matter. The paired openings start with two legal moves, so they can fall outside the verified center strategy. Large K=4 games favor the first player. The clock is a soft target, and process overhead and VM load affect wall times. These samples do not establish human Elo or guarantee a result in other games.
+
+Reproduce from the repository root with the archived build at `./published` and the new release binary at `target/release/secondhandfish`.
+
+```sh
+python3 scripts/match.py ./published target/release/secondhandfish --empty --nodes 2500 --boards 6k4 7k4 8k4 9k4 10k4 11k4 12k4 13k4 14k4 15k4 16k4 17k4 18k4 19k4 20k4 21k4 22k4 23k4 24k4 25k4 26k4 27k4 28k4 29k4 30k4 31k4 32k4 --seed 7331
+python3 scripts/match.py ./published target/release/secondhandfish --pairs 12 --nodes 2500 --boards 5 6 7 8 10 15 19 25 32 19k4 25k4 32k4 ultimate --seed 7331
+python3 scripts/match.py ./published target/release/secondhandfish --pairs 12 --ms 12 --boards 19 25 32 --seed 9917
+```
+
+### Current Criterion run
+
+The same benchmark harness measured a 3.40 ns warm lookup, 11.50 ms for classic perft 6, 17.82 ms for the exact depth-eight 4×4 search and 86.32 µs for 15×15 depth two. The perft measurement is slower than the older figure below. The 15×15 search uses different candidate selection, so these timings alone cannot establish a change in playing strength.
+
+## Criterion (earlier version)
 
 The final `cargo bench` sample used ten measurements, one second of warm-up and a two-second target sampling period. Times include setup performed inside each iteration. Positions in the search cases start with A1 B2, 1 MiB hash, a single worker and no time limit.
 

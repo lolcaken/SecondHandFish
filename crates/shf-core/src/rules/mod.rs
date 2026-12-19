@@ -36,6 +36,10 @@ impl Rules {
     pub fn classic(self) -> bool {
         self.dimensions() == (3, 3, 3)
     }
+    /// Verified center opening from an empty square as the first player.
+    pub fn winning_opening(self) -> bool {
+        !self.ultimate && self.w == self.h && matches!((self.k, self.w), (3, 4..) | (4, 6..))
+    }
     pub fn is_ultimate(self) -> bool {
         self.ultimate
     }

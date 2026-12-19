@@ -48,7 +48,7 @@ const { chromium } = require("playwright"),
     await page.waitForSelector('#count:text-is("1")');
     await page.click("#sound");
     await page.click("#analysis");
-    await page.selectOption("#preset", { index: 9 });
+    await page.selectOption("#preset", { label: "Ultimate" });
     await page.waitForSelector("#board button:nth-child(81)");
     await page.click('[aria-label="B1"]');
     await page.waitForSelector('#count:text-is("1")');

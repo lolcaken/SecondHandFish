@@ -22,8 +22,8 @@ pub(super) fn win(
         return None;
     }
     let mut candidates = Vec::new();
-    for m in board.moves() {
-        if must_block.is_some_and(|block| m != block) || !board.near(m) {
+    for m in board.forcing_moves(attacker) {
+        if must_block.is_some_and(|block| m != block) {
             continue;
         }
         let [_, _, endpoints, opposing_endpoints, center] = board.patterns(m);

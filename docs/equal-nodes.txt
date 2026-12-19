@@ -1,0 +1,15 @@
+{"seed": 7331, "pairs": 12, "boards": ["5", "6", "7", "8", "10", "15", "19", "25", "32", "19k4", "25k4", "32k4", "ultimate"], "limits": "nodes 2500 movetime 60000", "empty": false, "candidate": "78f82892652c57426cac113497a1b735d861fdf3f22588b72d8ec555c8062e23", "previous": "a7ecc72896026a13bbbcc12f67df2274faea4e89b3a51a63e76fc320ede2e6b8"}
+       5  9/9/6  56.2%  candidate depth=4.96 nodes=256204 wall=0.160s  previous depth=5.53 nodes=272350 wall=0.149s
+       6  13/0/11  54.2%  candidate depth=6.17 nodes=185569 wall=0.189s  previous depth=7.02 nodes=228168 wall=0.206s
+       7  4/20/0  58.3%  candidate depth=4.91 nodes=1061114 wall=0.831s  previous depth=4.79 nodes=1089992 wall=0.822s
+       8  4/17/3  52.1%  candidate depth=5.53 nodes=1296099 wall=1.070s  previous depth=4.78 nodes=1312261 wall=1.140s
+      10  18/3/3  81.2%  candidate depth=4.74 nodes=865822 wall=1.335s  previous depth=9.94 nodes=1011766 wall=2.066s
+      15  19/0/5  79.2%  candidate depth=7.86 nodes=625446 wall=4.304s  previous depth=15.66 nodes=785122 wall=6.721s
+      19  10/0/14  41.7%  candidate depth=14.71 nodes=726847 wall=2.861s  previous depth=9.35 nodes=684430 wall=4.941s
+      25  16/0/8  66.7%  candidate depth=8.17 nodes=734885 wall=1.447s  previous depth=12.68 nodes=835347 wall=3.567s
+      32  16/0/8  66.7%  candidate depth=7.15 nodes=855026 wall=2.000s  previous depth=11.49 nodes=933107 wall=5.724s
+    19k4  12/0/12  50.0%  candidate depth=23.30 nodes=112760 wall=0.191s  previous depth=30.22 nodes=110949 wall=0.250s
+    25k4  12/0/12  50.0%  candidate depth=18.09 nodes=119602 wall=0.210s  previous depth=29.93 nodes=115087 wall=0.375s
+    32k4  12/0/12  50.0%  candidate depth=16.93 nodes=125549 wall=0.258s  previous depth=29.43 nodes=122726 wall=0.579s
+ultimate  13/5/6  64.6%  candidate depth=6.24 nodes=1283015 wall=0.982s  previous depth=7.36 nodes=1299733 wall=1.004s
+ overall  158/54/100  59.3%  candidate depth=7.66 nodes=8247938 wall=15.838s  previous depth=9.97 nodes=8801038 wall=27.544s

@@ -1,0 +1,5 @@
+{"seed": 9917, "pairs": 12, "boards": ["19", "25", "32"], "limits": "movetime 12", "empty": false, "candidate": "78f82892652c57426cac113497a1b735d861fdf3f22588b72d8ec555c8062e23", "previous": "a7ecc72896026a13bbbcc12f67df2274faea4e89b3a51a63e76fc320ede2e6b8"}
+      19  21/0/3  87.5%  candidate depth=6.27 nodes=1275857 wall=2.640s  previous depth=19.83 nodes=989335 wall=3.393s
+      25  18/0/6  75.0%  candidate depth=10.64 nodes=1093897 wall=2.316s  previous depth=18.51 nodes=733694 wall=2.895s
+      32  18/0/6  75.0%  candidate depth=8.25 nodes=797328 wall=2.451s  previous depth=19.15 nodes=500979 wall=2.965s
+ overall  57/0/15  79.2%  candidate depth=8.30 nodes=3167082 wall=7.406s  previous depth=19.19 nodes=2224008 wall=9.253s

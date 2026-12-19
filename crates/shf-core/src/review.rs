@@ -16,7 +16,7 @@ pub fn review(after: &Board) -> Option<Review> {
     let mut r = search(
         &before,
         Limits {
-            pv: 361,
+            pv: before.size(),
             exact: before.ply() >= 4 || tablebase::four(&before).is_none(),
             depth: 3,
             ms: 250,

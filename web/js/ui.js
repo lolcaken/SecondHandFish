@@ -39,7 +39,7 @@ function reviewCard(g) {
 }
 import { mark, icon } from "./icons.js";
 const $ = (id) => document.getElementById(id);
-const presets = [3, 4, 5, 6, 7, 8, 10, 15, 19].map((w) => ({
+const presets = [3, 4, 5, 6, 7, 8, 10, 15, 19, 21, 25, 30, 32].map((w) => ({
   w,
   h: w,
   k: w === 3 ? 3 : w <= 6 ? 4 : 5,
@@ -99,6 +99,12 @@ function syncForm() {
       ? "Use 0 for an instant result. Unlimited analysis runs until you pause or the search finishes."
       : "Use 0 for an instant move.";
   $("classicHint").hidden = m === 3;
+  $("challengeStart").hidden = !starting || m !== 1;
+  $("classicHint").textContent = state?.winningOpening
+    ? "X can force a win from an empty board. Choose O to face the winning strategy."
+    : game.w === 3 && game.h === 3 && game.k === 3
+      ? "The engine plays perfectly at every level on this board."
+      : "Unleashed has the highest search depth. More thinking time helps on larger boards.";
 }
 $("mode").onchange = $("side").onchange = $("unlimited").onchange = syncForm;
 let redo = [],
@@ -269,14 +275,20 @@ function render() {
   const { w, h, k, u, moves } = game,
     n = moves.length;
   modes.forEach((btn, i) => btn.setAttribute("aria-pressed", i === opt.mode));
-  $("explain").textContent = describe(opt.mode, opt.side);
-  $("title").textContent = u ? "Ultimate" : k === 5 ? "Gomoku" : "Tic-Tac-Toe";
+  $("explain").textContent =
+    opt.mode === 1 && opt.side === 1 && state.winningOpening
+      ? "You play O. From the center, X can force a win. How long can you hold out?"
+      : describe(opt.mode, opt.side);
+  $("title").textContent = u ? "Ultimate" : "Tic-Tac-Toe";
   const p = presets.findIndex(
-    (a) => a.w === w && a.h === h && a.k === k && a.u === u,
+    (a) => a.w === w && a.h === h && a.u === u,
   );
+  $("preset").options[presets.length].textContent = p < 0 ? w + " × " + h : "Custom…";
   $("preset").selectedIndex = p < 0 ? presets.length : p;
   $("analysis").classList.toggle("active", !opt.mode);
   $("play").classList.toggle("active", opt.mode === 1);
+  $("rule").disabled = u;
+  $("rule").title = u ? "Ultimate rules" : "Change the winning length";
   $("rule").textContent = u ? "Win 3 sectors" : k + " in a row";
   $("turn").innerHTML = state.result
     ? ["", "X wins", "O wins", "Draw"][state.result]
@@ -285,7 +297,7 @@ function render() {
       (auto() ? " · Engine to move" : " to move");
   const surface = $("surface"),
     b = $("board");
-  const large = Math.max(w, h) > 19;
+  const large = Math.max(w, h) >= 19;
   $("boardscroll").classList.toggle("oversized", large);
   $("boardscroll").tabIndex = large ? 0 : -1;
   surface.style.width = large
@@ -332,6 +344,16 @@ function render() {
     el.onclick = () => choose(i);
     b.append(el);
   });
+  if (large) {
+    const scroll = $("boardscroll");
+    const cell = b.children[moves.at(-1) ?? Math.floor(h / 2) * w + Math.floor(w / 2)];
+    const view = scroll.getBoundingClientRect();
+    const box = cell.getBoundingClientRect();
+    if (!n || box.left < view.left || box.right > view.right)
+      scroll.scrollLeft += box.left + box.width / 2 - view.left - scroll.clientWidth / 2;
+    if (!n || box.top < view.top || box.bottom > view.bottom)
+      scroll.scrollTop += box.top + box.height / 2 - view.top - scroll.clientHeight / 2;
+  }
   $("undo").disabled = $("back").disabled = !n;
   $("forward").disabled = !redo.length;
   $("count").textContent = n;
@@ -571,8 +593,27 @@ $("theme").onclick = () => {
 $("preset").onchange = () => {
   let p = presets[$("preset").selectedIndex];
   if (p) fresh(p);
-  else $("custom").showModal();
+  else editBoard();
 };
+function targetNote() {
+  const max = Math.max(+$("width").value, +$("height").value);
+  $("length").max = Math.max(2, max);
+  const k = +$("length").value;
+  $("length").setCustomValidity(k > max ? "Choose a target that fits the board." : "");
+  $("target-note").textContent =
+    k >= 2 && k <= max && Number.isInteger(k)
+      ? "First to line up " + k + " Xs or " + k + " Os wins. Horizontal, vertical and diagonal lines count."
+      : "Choose a target from 2 to the longest side of your board.";
+}
+function editBoard() {
+  $("width").value = game.w;
+  $("height").value = game.h;
+  $("length").value = game.k;
+  targetNote();
+  $("custom").showModal();
+}
+$("rule").onclick = editBoard;
+$("dimensions").oninput = targetNote;
 $("custom").onclose = () => {
   if (state) render();
 };
@@ -581,10 +622,6 @@ $("dimensions").onsubmit = (e) => {
   const w = +$("width").value,
     h = +$("height").value,
     k = +$("length").value;
-  if (k > Math.max(w, h)) {
-    alert("Winning length exceeds longest side");
-    return;
-  }
   $("custom").close();
   fresh({ w, h, k, u: false });
 };
@@ -711,6 +748,17 @@ $("sharelink").onclick = async () => {
     $("linknote").textContent = url.href;
   }
 };
+function challengeGame(size) {
+  opt.mode = 1;
+  opt.side = 1;
+  opt.level = 8;
+  fresh({ w: size, h: size, k: 4, u: false });
+}
+$("challengeStart").onclick = () => {
+  $("config").close();
+  challengeGame(19);
+};
+const challengeSize = Number(new URLSearchParams(location.search).get("challenge"));
 if (location.hash.startsWith("#position=")) {
   try {
     if (location.hash.length > 8192) throw Error();
@@ -720,6 +768,8 @@ if (location.hash.startsWith("#position=")) {
     fail("Invalid position link");
     run();
   }
+} else if (Number.isInteger(challengeSize) && challengeSize >= 6 && challengeSize <= MAX_SIDE) {
+  challengeGame(challengeSize);
 } else run();
 
 function historyBadge() {

@@ -115,14 +115,12 @@ impl Engine<'_> {
                 return Some(WIN - p as i32 - 3);
             }
         }
-        let fork_defense = d == 0
-            && ext >= 5
-            && !self.l.exact
-            && !b.r.ultimate
-            && b.size() <= 64
-            && block.is_none()
-            && b.fork_moves(1 - b.turn()).next().is_some();
-        if d == 0 && !fork_defense && (self.l.exact || ext == 0 || block.is_none()) {
+        let defenses = if !self.l.exact && !b.r.ultimate && block.is_none() && (d > 0 || ext >= 5) {
+            b.fork_defenses()
+        } else {
+            None
+        };
+        if d == 0 && defenses.is_none() && (self.l.exact || ext == 0 || block.is_none()) {
             return Some(b.weighted(self.l.weight).clamp(-450000, 450000));
         }
         let cached = if self.l.exact && b.size() > 128 {
@@ -144,6 +142,25 @@ impl Engine<'_> {
         if let Some(i) = block {
             buf.clear();
             buf.push((8000000, i));
+        } else if let Some(defenses) = defenses {
+            buf.clear();
+            for i in defenses.cells(b.size()) {
+                let [_, _, a, z, c] = b.patterns(i);
+                buf.push((a * 400000 + z * 20000 + c * self.l.weight, i));
+            }
+            if buf.is_empty() {
+                // Any move allows a fork next turn. Show one complete refutation.
+                let m = b.fork_moves(1 - b.turn()).next().unwrap();
+                b.play(m).unwrap();
+                let fork = b.fork_moves(b.turn()).next().unwrap();
+                b.play(fork).unwrap();
+                self.paths[p].extend([m, fork]);
+                self.paths[p].extend(b.winning_moves(1 - b.turn()).take(2));
+                b.undo();
+                b.undo();
+                return Some(p as i32 + 4 - WIN);
+            }
+            buf.sort_unstable_by(|a, b| b.cmp(a));
         } else {
             self.order.generate(
                 b,
@@ -158,7 +175,7 @@ impl Engine<'_> {
         let old = alpha;
         let mut best = -INF;
         let mut mv = 0;
-        let extend = fork_defense || block.is_some() && ext > 0 && !self.l.exact;
+        let extend = (defenses.is_some() && d == 0 || block.is_some()) && ext > 0 && !self.l.exact;
         let next = if extend { d } else { d.saturating_sub(1) };
         let remain = ext - u8::from(extend);
         for j in 0..count {
@@ -254,7 +271,7 @@ pub fn search(
         r.proof = Some(if b.result() == 3 { 0 } else { -1 });
         return timed(r, start);
     }
-    l.pv = l.pv.clamp(1, 361);
+    l.pv = l.pv.clamp(1, b.size());
     l.weight = l.weight.clamp(1, 100);
     if b.r.classic() {
         r.proof = tablebase::probe(&b);
@@ -297,6 +314,30 @@ pub fn search(
         r.lines.truncate(l.pv);
         return timed(r, start);
     }
+    // Reserve only a small, deterministic number of probes for the
+    // certified opening. As with the solved tables, skip the wall clock.
+    if !l.exact {
+        let mut probes = 0;
+        let solution = crate::threats::opening(&mut b, || {
+            if probes >= l.nodes.min(512) || stop.load(Ordering::Relaxed) {
+                return false;
+            }
+            probes += 1;
+            true
+        });
+        if let Some(pv) = solution {
+            r.proof = Some(1);
+            r.nodes = probes;
+            r.lines.push(Line {
+                score: WIN - pv.len() as i32,
+                pv,
+            });
+            return timed(r, start);
+        }
+        r.nodes = probes;
+        l.nodes -= probes;
+    }
+    let initial = r.nodes;
     let n = b.size();
     let left = n - b.ply();
     l.exact |= left <= 9 || n <= 16;
@@ -328,6 +369,18 @@ pub fn search(
     engines[0]
         .order
         .generate(&b, 0, None, &mut moves, l.weight, false);
+    if !l.exact
+        && !b.r.ultimate
+        && b.urgent == 0
+        && b.fork_moves(b.turn()).next().is_none()
+        && let Some(defenses) = b.fork_defenses()
+        && defenses.cells(n).next().is_some()
+    {
+        moves.sort_by_key(|&(_, i)| !defenses.has(i));
+        if l.pv == 1 {
+            moves.retain(|&(_, i)| defenses.has(i));
+        }
+    }
     let first = moves[0].1;
     r.lines.push(Line {
         score: b.eval(),
@@ -338,7 +391,7 @@ pub fn search(
         r.lines[0].pv[0] = n / 2;
         return timed(r, start);
     }
-    if !l.exact && !b.r.ultimate && b.ply() >= (2 * b.r.k).saturating_sub(5) && moves[0].0 >= 400000
+    if !l.exact && !b.r.ultimate && b.ply() >= (2 * b.r.k).saturating_sub(5) && moves[0].0 >= 350000
     {
         let e = &mut engines[0];
         let cap = (l.nodes / threads as u64 / 10).min(3000);
@@ -348,7 +401,7 @@ pub fn search(
                 pv,
             }];
             r.proof = Some(1);
-            r.nodes = e.nodes;
+            r.nodes = initial + e.nodes;
             return timed(r, start);
         }
     }
@@ -358,9 +411,9 @@ pub fn search(
         .map(|&(_, i)| (i, 0))
         .collect();
     if !l.exact && !b.r.ultimate && n > 36 {
-        // Keep the entire forcing frontier and a generous quiet shortlist.
+        // Retain forcing candidates before limiting quiet alternatives.
         let tactical = moves.iter().take_while(|m| m.0 >= 200000).count();
-        roots.truncate(24.max(l.pv).max(tactical));
+        roots.truncate(12.max(l.pv).max(tactical));
     }
     for d in 1..=l.depth.min(left.min(120) as u8) {
         for engine in &mut engines {
@@ -409,7 +462,7 @@ pub fn search(
         lines.truncate(l.pv);
         r.lines = lines;
         r.depth = d;
-        r.nodes = engines.iter().map(|e| e.nodes).sum();
+        r.nodes = initial + engines.iter().map(|e| e.nodes).sum::<u64>();
         r.hashfull = engines.iter().map(|e| e.table.used).sum::<usize>() * 1000
             / engines.iter().map(|e| e.table.len()).sum::<usize>();
         if l.exact && (d as usize == left || r.lines[0].score.abs() > 500000) {
@@ -421,6 +474,6 @@ pub fn search(
             break;
         }
     }
-    r.nodes = engines.iter().map(|e| e.nodes).sum();
+    r.nodes = initial + engines.iter().map(|e| e.nodes).sum::<u64>();
     timed(r, start)
 }

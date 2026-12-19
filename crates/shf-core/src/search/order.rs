@@ -30,11 +30,9 @@ impl Order {
         let counter = b.last().map(|m| self.counter[m]);
         let prune = selective && !b.r.ultimate && b.size() > 36 && b.ply() != 0;
         let mut tactical_count = 0;
-        for i in b.moves() {
-            if prune && !b.near(i) {
-                continue;
-            }
-            let [a, z, x, y, c] = b.patterns(i);
+        let rank = |i| {
+            let ([a, z, x, y, c], shapes) =
+                b.shape_scores(i).unwrap_or_else(|| (b.patterns(i), [0; 2]));
             let tactical = if a > 0 {
                 9000000
             } else if z > 0 {
@@ -43,8 +41,16 @@ impl Order {
                 4000000
             } else if y >= 2 && !b.r.ultimate {
                 2500000 + x * 50000
+            } else if shapes[0] >= 900 {
+                1800000
+            } else if shapes[1] >= 900 {
+                1100000
             } else if x > 0 {
                 400000 + x * 20000 + y * 5000
+            } else if shapes[0] >= 115 {
+                350000
+            } else if shapes[1] >= 115 {
+                300000
             } else if y > 0 {
                 200000 + y * 10000
             } else {
@@ -61,16 +67,24 @@ impl Order {
             };
             tactical_count += usize::from(tactical > 0 || bonus >= 900000);
             out.push((
-                tactical + bonus + c * weight + self.history[i + b.turn() * b.size()],
+                tactical
+                    + bonus
+                    + c * weight
+                    + shapes[0].min(2000) * 160
+                    + shapes[1].min(2000) * 125
+                    + self.history[i + b.turn() * b.size()],
                 i,
             ))
-        }
+        };
         if prune {
-            let count = (8 + d as usize * 2).max(tactical_count);
+            b.nearby_moves().for_each(rank);
+            let count = (5 + d as usize).max(tactical_count);
             if count < out.len() {
                 out.select_nth_unstable_by(count, |a, b| b.cmp(a));
                 out.truncate(count)
             }
+        } else {
+            b.moves().for_each(rank);
         }
         out.sort_unstable_by(|a, b| b.cmp(a));
     }

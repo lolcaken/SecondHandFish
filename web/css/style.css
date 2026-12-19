@@ -1037,3 +1037,42 @@ nav #help .icon {
   display: block;
   color: var(--muted);
 }
+
+#rule {
+  color: var(--blue);
+  font-size: 13px;
+  white-space: nowrap;
+  min-height: 38px;
+  padding: 4px 10px;
+  gap: 10px;
+}
+#rule:enabled::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: translateY(-2px) rotate(45deg);
+}
+#rule:disabled {
+  opacity: 1;
+  color: var(--muted);
+  background: none;
+  border-color: transparent;
+}
+#target-note {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+@media (max-width: 385px) {
+  .turn { font-size: 13px; }
+  #rule { font-size: 12px; padding: 4px 6px; gap: 7px; }
+}
+
+#challengeStart {
+  margin: 8px 0 12px;
+  width: 100%;
+  color: var(--blue);
+  background: var(--tint);
+}

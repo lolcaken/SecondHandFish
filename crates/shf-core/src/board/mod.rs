@@ -1,7 +1,10 @@
 use crate::{bitboard::Bits, evaluation::value, hashing::key, rules::*};
 use std::sync::Arc;
+mod patterns;
 mod ultimate;
 struct Geometry {
+    shapes: &'static [u16],
+    rays: Vec<Vec<patterns::Ray>>,
     through: Vec<Vec<usize>>,
     lines: Vec<Vec<usize>>,
     center: Vec<i32>,
@@ -16,10 +19,13 @@ struct Meta {
 }
 #[derive(Clone)]
 pub struct Board {
+    points: Vec<patterns::Point>,
+    potential: [i32; 2],
     pub(crate) r: Rules,
     g: Arc<Geometry>,
     bits: [Bits; 2],
     counts: Vec<[u8; 2]>,
+    frontier: Vec<Bits>,
     sum: i32,
     // XOR of indices of empty cells in each line. When there are just two
     // left, this gives the other endpoint without rescanning the window.
@@ -28,6 +34,7 @@ pub struct Board {
     winning: [Bits; 2],
     fork_count: Vec<[u8; 2]>,
     forks: [Bits; 2],
+    forcing: [Bits; 2],
     pub(crate) urgent: usize,
     pub(crate) pressure: i32,
     hash: u64,
@@ -38,6 +45,8 @@ impl Board {
     pub fn new(r: Rules) -> Self {
         let n = r.w * r.h;
         let mut g = Geometry {
+            shapes: &[],
+            rays: vec![],
             through: vec![vec![]; n],
             lines: vec![],
             center: vec![],
@@ -70,7 +79,11 @@ impl Board {
                 g.lines.push(line)
             }
         }
+        let points = g.init_shapes(r);
+        let potential = patterns::initial(&points);
         Self {
+            points,
+            potential,
             r,
             counts: vec![[0; 2]; g.lines.len()],
             vacant: g
@@ -82,8 +95,10 @@ impl Board {
             winning: [Bits::default(); 2],
             fork_count: vec![[0; 2]; n],
             forks: [Bits::default(); 2],
+            forcing: [Bits::default(); 2],
             g: Arc::new(g),
             bits: [Bits::default(); 2],
+            frontier: vec![Bits::default()],
             sum: 0,
             urgent: 0,
             pressure: 0,
@@ -148,6 +163,7 @@ impl Board {
         (0..self.size()).filter(|&i| self.legal(i))
     }
     fn update(&mut self, i: usize, t: usize, add: bool) -> bool {
+        self.update_shapes(i, t, add);
         self.hash ^= key((2 * i + t) as u64);
         let mut won = false;
         for affected in 0..self.g.through[i].len() {
@@ -218,11 +234,15 @@ impl Board {
             let count = &mut self.fork_count[cell][side];
             if insert {
                 *count += 1;
-                if *count == 2 {
+                if *count == 1 {
+                    self.forcing[side].toggle(cell);
+                } else if *count == 2 {
                     self.forks[side].toggle(cell);
                 }
             } else {
-                if *count == 2 {
+                if *count == 1 {
+                    self.forcing[side].toggle(cell);
+                } else if *count == 2 {
                     self.forks[side].toggle(cell);
                 }
                 *count -= 1;
@@ -235,11 +255,72 @@ impl Board {
             .cells(self.size())
             .filter(move |&cell| self.patterns(cell)[2 + (self.turn() ^ side)] >= 2)
     }
+    pub(crate) fn forcing_moves(&self, side: usize) -> impl Iterator<Item = usize> + '_ {
+        self.forcing[side].cells(self.size())
+    }
+
+    // Before a fork the only quiet defenses occupy its center or remove
+    // all but one endpoint. Against several forks they must do both jobs.
+    // A counter-threat can also force the attacker to respond elsewhere.
+    pub(crate) fn fork_defenses(&self) -> Option<Bits> {
+        let other = 1 - self.turn();
+        let mut allowed: Option<Bits> = None;
+        for m in self.forks[other].cells(self.size()) {
+            let mut options = Bits::default();
+            let mut count = 0;
+            for &line in &self.g.through[m] {
+                if self.counts[line][other] as usize + 2 != self.r.k {
+                    continue;
+                }
+                if self.counts[line][self.turn()] != 0 {
+                    continue;
+                }
+                let q = self.vacant[line] as usize ^ m;
+                if !options.has(q) {
+                    options.toggle(q);
+                    count += 1;
+                    if count > 2 {
+                        options = Bits::default();
+                        break;
+                    }
+                }
+            }
+            if count < 2 {
+                continue;
+            }
+            options.toggle(m);
+            if let Some(set) = &mut allowed {
+                for (a, b) in set.0.iter_mut().zip(options.0) {
+                    *a &= b;
+                }
+            } else {
+                allowed = Some(options);
+            }
+        }
+        let mut set = allowed?;
+        for (a, b) in set.0.iter_mut().zip(self.forcing[self.turn()].0) {
+            *a |= b;
+        }
+        Some(set)
+    }
+
     pub fn play(&mut self, i: usize) -> Result<(), String> {
         if !self.legal(i) {
             return Err("illegal move".into());
         }
         let t = self.turn();
+        if self.size() > 36 && !self.r.ultimate {
+            let mut cells = *self.frontier.last().unwrap();
+            for (w, v) in cells
+                .0
+                .iter_mut()
+                .zip(&self.g.nearby[i].0)
+                .take(self.size().div_ceil(64))
+            {
+                *w |= v;
+            }
+            self.frontier.push(cells);
+        }
         self.log.push((i, self.meta));
         let mut win = self.update(i, t, true);
         if self.r.ultimate {
@@ -262,12 +343,16 @@ impl Board {
     }
     pub fn undo(&mut self) {
         if let Some((i, m)) = self.log.pop() {
+            if self.frontier.len() > 1 {
+                self.frontier.pop();
+            }
             self.meta = m;
             self.update(i, self.turn(), false);
         }
     }
     pub(crate) fn weighted(&self, w: i32) -> i32 {
         self.eval()
+            + (self.potential[self.turn()] * 7 - self.potential[1 - self.turn()] * 3) / 4
             + if self.r.ultimate {
                 0
             } else {
@@ -318,10 +403,12 @@ impl Board {
         cells.dedup();
         cells
     }
-    pub(crate) fn near(&self, i: usize) -> bool {
-        let neighborhood = &self.g.nearby[i].0;
-        (0..self.size().div_ceil(64))
-            .any(|w| (self.bits[0].0[w] | self.bits[1].0[w]) & neighborhood[w] != 0)
+    pub(crate) fn nearby_moves(&self) -> impl Iterator<Item = usize> + '_ {
+        self.frontier
+            .last()
+            .unwrap()
+            .cells(self.size())
+            .filter(|&i| self.cell(i) == 0)
     }
     pub(crate) fn winning_moves(&self, t: usize) -> impl Iterator<Item = usize> + '_ {
         self.winning[t].cells(self.size())
@@ -471,8 +558,8 @@ mod tactics {
     #[test]
     fn distinct_winning_points_across_words() {
         let mut b = Board::replay(Rules::new(15, 15, 5).unwrap(), &[61, 0, 62, 15, 64, 5]).unwrap();
-        assert!(b.near(63));
-        assert!(!b.near(224));
+        assert!(b.nearby_moves().any(|i| i == 63));
+        assert!(!b.nearby_moves().any(|i| i == 224));
         assert_eq!(b.patterns(63)[2], 2);
         b.play(63).unwrap();
         assert_eq!(b.winning_moves(0).collect::<Vec<_>>(), vec![60, 65]);

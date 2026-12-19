@@ -31,7 +31,7 @@ impl Position {
     }
     pub fn state(&self) -> String {
         let b = &self.0;
-        json!({"cells":(0..b.size()).map(|i|b.cell(i)).collect::<Vec<_>>(),"legal":b.moves().collect::<Vec<_>>(),"turn":b.turn(),"result":b.result(),"sectors":b.sectors(),"winning":b.winning_cells()}).to_string()
+        json!({"winningOpening":b.rules().winning_opening(),"cells":(0..b.size()).map(|i|b.cell(i)).collect::<Vec<_>>(),"legal":b.moves().collect::<Vec<_>>(),"turn":b.turn(),"result":b.result(),"sectors":b.sectors(),"winning":b.winning_cells()}).to_string()
     }
     pub fn analyze(
         &self,

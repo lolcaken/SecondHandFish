@@ -87,7 +87,17 @@ const { chromium } = require("playwright"),
       await page.evaluate(() => document.documentElement.scrollWidth <= 320),
     );
     await page.tap("#analysis");
-    await page.selectOption("#preset", { index: 10 });
+    await page.selectOption("#preset", { label: "19 × 19" });
+    await page.waitForSelector('#board button[aria-label="S19"]');
+    await page.tap("#rule");
+    await page.fill("#length", "4");
+    await page.waitForSelector('#target-note:has-text("4 Xs or 4 Os")');
+    await page.tap("#dimensions .primary");
+    await page.waitForSelector('#rule:text-is("4 in a row")');
+    assert.equal(await page.locator("#board button").count(), 361);
+    await page.selectOption("#preset", { label: "32 × 32" });
+    await page.waitForSelector('#board button[aria-label="AF32"]');
+    await page.selectOption("#preset", { label: "Custom…" });
     await page.fill("#width", "32");
     await page.fill("#height", "24");
     await page.fill("#length", "20");
@@ -114,6 +124,31 @@ const { chromium } = require("playwright"),
     assert(
       await page.evaluate(() => document.documentElement.scrollWidth <= 320),
     );
+    await page.tap("#reset");
+    await page.selectOption("#mode", { index: 1 });
+    await page.tap("#challengeStart");
+    await page.waitForSelector('#count:text-is("1")');
+    await page.waitForSelector('#board [aria-label="J10 X"]');
+    await page.tap('[aria-label="K11"]');
+    await page.waitForSelector('#count:text-is("3")');
+    assert.equal(await page.locator("#board .cross").count(), 2);
+    const link = new URL(page.url());
+    link.searchParams.set("challenge", "32");
+    await page.goto(link.href);
+    await page.waitForSelector('#board [aria-label="Q17 X"]');
+    await page.waitForSelector('#rule:text-is("4 in a row")');
+    assert(await page.locator('#board [aria-label="Q17 X"]').evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return box.left > 0 && box.right < innerWidth;
+    }));
+    for (let ply = 1; ply <= 11; ply += 2) {
+      await page.waitForSelector('#count:text-is("' + ply + '")');
+      if ((await page.locator("#turn").textContent()) === "X wins") break;
+      assert(ply < 11, "X must win by its sixth move");
+      await page.locator("#board button:enabled").first().tap();
+    }
+    await page.waitForSelector('#turn:text-is("X wins")');
+    assert((await page.locator("#board .won").count()) >= 4);
     assert.deepEqual(errors, []);
     console.log("Touch checks passed", page.url());
   } finally {

@@ -38,7 +38,7 @@
       <div id="explain"></div>
       <section>
         <article>
-          <div class="turn"><b id="turn"></b><span id="rule"></span></div>
+          <div class="turn"><b id="turn"></b><button id="rule" aria-haspopup="dialog" title="Change the winning length"></button></div>
           <div class="watchbar" id="watchbar" hidden>
             <button id="hold">Pause</button
             ><button id="step" data-i="right">Step</button>
@@ -125,6 +125,7 @@
           </select></label
         >
         <p id="modeText"></p>
+        <button type="button" id="challengeStart">Play as O · 19×19 · 4 in a row</button>
         <label
           >Human plays<select id="side">
             <option>X · first</option>
@@ -181,9 +182,14 @@
       <h2>How to play</h2>
       <p>
         X starts. Make a straight line in any direction before your opponent
-        does. The target length appears above the board.
+        does. Tap the target above the board to change how many Xs or Os
+        you need in a row. Changing the rules starts a new game.
       </p>
       <div id="instructions"></div>
+      <h3>Can you stop X?</h3>
+      <p>Open New game and choose Play as O. The engine can force a win
+        from the center on square boards with four in a row from 6×6 up,
+        or three in a row from 4×4 up. Try blocking both ends of a line.</p>
       <h3>Ultimate</h3>
       <p>
         Win three small boards in a line. Each square sends your opponent to the
@@ -222,16 +228,18 @@
           >Rows<input id="height" type="number" min="1" max="32" value="5"
         /></label>
         <label
-          >Winning length<input
+          >In a row to win<input
             id="length"
             type="number"
             min="2"
             max="32"
+            aria-describedby="target-note"
             value="4"
         /></label>
+        <p id="target-note"></p>
         <div class="actions">
           <button type="button" class="cancel">Cancel</button
-          ><button class="primary">Create</button>
+          ><button class="primary">Start new game</button>
         </div>
       </form>
     </dialog>

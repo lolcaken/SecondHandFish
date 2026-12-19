@@ -1,6 +1,7 @@
 """Reproducible SHF head-to-head matches, with paired colours and no adjudication.
 
 python3 scripts/match.py ./previous ./target/release/secondhandfish --nodes 2500
+Use --boards 19 25 32 19k4 25k4 32k4 for big boards and different targets.
 Use --ms for a clock comparison or --log games.jsonl to archive exact histories.
 Budget applies separately to each move. Only node-limited matches are deterministic.
 Each pair starts after two random legal moves, within a 7×7 region near center for larger
@@ -18,12 +19,31 @@ import random
 import subprocess
 import time
 
-BOARDS = {"5": "5 5 4", "7": "7 7 5", "10": "10 10 5", "15": "15 15 5", "ultimate": "ultimate"}
+DEFAULT_BOARDS = ["5", "7", "10", "15", "ultimate"]
+
+
+def rules(board):
+    if board == "ultimate":
+        return board
+    size, _, length = board.partition("k")
+    try:
+        w = int(size)
+        k = int(length) if length else 4 if w <= 6 else 5
+        if 4 <= w <= 32 and 3 <= k <= w:
+            return f"{w} {w} {k}"
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError("use 4..32, optionally with a target (e.g. 19k4), or ultimate")
+
+
+def board_name(text):
+    rules(text)
+    return text
 
 
 def openings(board, seed, count):
     ultimate = board == "ultimate"
-    width = 9 if ultimate else int(board)
+    width = 9 if ultimate else int(board.partition("k")[0])
     span = width if ultimate else min(width, 7)
     start = (width - span) // 2
     axis = range(start, start + span)
@@ -57,7 +77,7 @@ def engine(path):
 
 
 def search(proc, board, moves, limits):
-    position = f"position {BOARDS[board]} moves {' '.join(moves)}"
+    position = f"position {rules(board)} moves {' '.join(moves)}"
     print(f"{position}\ngo threads 1 hash 1 multipv 1 depth 120 {limits}", file=proc.stdin)
     info = {}
     for line in proc.stdout:
@@ -114,8 +134,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("previous", type=Path)
     parser.add_argument("candidate", type=Path)
-    parser.add_argument("--boards", nargs="+", choices=BOARDS, default=list(BOARDS))
+    parser.add_argument("--boards", nargs="+", type=board_name, default=DEFAULT_BOARDS)
     parser.add_argument("--pairs", type=positive, default=8, help="opening pairs per board")
+    parser.add_argument("--empty", action="store_true", help="play one pair per board from an empty grid")
     parser.add_argument("--seed", type=int, default=2026)
     parser.add_argument("--log", type=Path, help="write JSON Lines game records")
     budget = parser.add_mutually_exclusive_group()
@@ -123,7 +144,7 @@ def main():
     budget.add_argument("--ms", type=positive)
     args = parser.parse_args()
     limits = f"movetime {args.ms}" if args.ms else f"nodes {args.nodes or 2500} movetime 60000"
-    meta = dict(seed=args.seed, pairs=args.pairs, boards=args.boards, limits=limits)
+    meta = dict(seed=args.seed, pairs=1 if args.empty else args.pairs, boards=args.boards, limits=limits, empty=args.empty)
     for name, path in [("candidate", args.candidate), ("previous", args.previous)]:
         meta[name] = hashlib.sha256(path.read_bytes()).hexdigest()
     print(json.dumps(meta), flush=True)
@@ -137,7 +158,7 @@ def main():
         for board in args.boards:
             outcomes = Counter()
             stats = [Counter(), Counter()]
-            for opening in openings(board, args.seed, args.pairs):
+            for opening in ([[]] if args.empty else openings(board, args.seed, args.pairs)):
                 for candidate in (0, 1):
                     record = game(engines, board, opening, candidate, limits, stats)
                     outcomes[record["result"]] += 1
