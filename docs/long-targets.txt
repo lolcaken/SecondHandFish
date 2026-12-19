@@ -1,0 +1,10 @@
+{"seed": 482, "pairs": 4, "boards": ["10k6", "15k6", "19k6", "10k7", "15k7", "15k8", "15k9", "15k10"], "limits": "nodes 512 movetime 60000", "empty": false, "candidate": "bed397e67a6784b4e1aea8e8a081188948c1e0bf4f7a136e5dad296a9efbe907", "previous": "78f82892652c57426cac113497a1b735d861fdf3f22588b72d8ec555c8062e23"}
+    10k6  0/8/0  50.0%  candidate depth=1.78 nodes=104636 wall=0.387s  previous depth=3.66 nodes=190900 wall=0.424s
+    15k6  0/8/0  50.0%  candidate depth=2.14 nodes=305448 wall=1.392s  previous depth=3.47 nodes=447484 wall=1.498s
+    19k6  0/8/0  50.0%  candidate depth=2.29 nodes=528788 wall=10.126s  previous depth=3.43 nodes=726012 wall=8.911s
+    10k7  0/8/0  50.0%  candidate depth=1.50 nodes=80619 wall=1.999s  previous depth=3.92 nodes=190900 wall=2.578s
+    15k7  0/8/0  50.0%  candidate depth=2.10 nodes=268656 wall=5.466s  previous depth=3.78 nodes=447484 wall=5.549s
+    15k8  0/8/0  50.0%  candidate depth=1.65 nodes=205803 wall=4.717s  previous depth=3.91 nodes=447484 wall=5.588s
+    15k9  0/8/0  50.0%  candidate depth=1.18 nodes=141928 wall=3.624s  previous depth=3.97 nodes=447484 wall=5.636s
+   15k10  0/8/0  50.0%  candidate depth=1.04 nodes=122510 wall=3.449s  previous depth=3.98 nodes=447484 wall=5.636s
+ overall  0/64/0  50.0%  candidate depth=1.77 nodes=1758388 wall=31.160s  previous depth=3.73 nodes=3345232 wall=35.818s

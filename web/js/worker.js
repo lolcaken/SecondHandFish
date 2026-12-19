@@ -5,6 +5,12 @@ onmessage = async ({ data: { game: g, opt: o } }) => {
     await ready;
     const p = new Position(g.w, g.h, g.k, g.u, new Uint32Array(g.moves));
     const state = JSON.parse(p.state());
+    // In a match we can end a dead draw immediately. Analysis stays
+    // editable, including moves from a full imported score sheet.
+    if (state.blockedDraw && o.mode !== 0) {
+      state.result = 3;
+      state.legal = [];
+    }
     postMessage({ state });
     if (g.moves.length) postMessage({ grade: JSON.parse(p.grade()) });
     if (g.w === 3 && g.h === 3 && g.k === 3) {

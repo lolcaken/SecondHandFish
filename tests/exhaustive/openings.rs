@@ -135,8 +135,8 @@ fn check(b: &mut Board, lines: &[Vec<usize>], stats: &mut [u64; 3]) {
 #[test]
 fn center_forces_win() {
     let mut stats = [0; 3];
-    for k in [3, 4] {
-        let min = if k == 3 { 4 } else { 6 };
+    for k in [2, 3, 4] {
+        let min = 2 * k - 2;
         let max = if cfg!(debug_assertions) {
             7
         } else {

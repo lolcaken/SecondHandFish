@@ -1,5 +1,14 @@
 # Change log
 
+## Long targets and mobile board
+
+- Cache long-line evaluations and detect draws when no winning line can remain.
+- Probe opposing forcing replies, recognize immediate finishes even at zero thinking time and verify the two-in-a-row center strategy.
+- Default to Unleashed and show exact reviews for the verified opening.
+- Enlarge or fit large boards, keep coordinates visible, and reuse board and history buttons during analysis.
+- Show move ranks and X/O variations together. Simplify Watch to pause, resume and pace.
+- Add a deterministic self-play example, independent move log checker and paired results against the previous release.
+
 ## Verified openings
 
 - Added the first-player challenge for square boards with K=3 or K=4 and an independent strategy verifier.

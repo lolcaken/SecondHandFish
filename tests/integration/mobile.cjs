@@ -57,18 +57,16 @@ const { chromium } = require("playwright"),
     assert.equal(await page.locator("#board .won").count(), 3);
     await page.tap("#modes button:nth-child(3)");
     await page.waitForSelector('#count:text-is("1")');
-    await page.tap("#pause");
+    await page.tap("#hold");
     await page.waitForSelector('#status:text-is("Paused")');
     await page.waitForSelector("#board .best .rank");
     assert.equal(await page.locator("#board .rank").count(), 3);
-    const best = await page.getAttribute("#board .best", "aria-label");
-    await page.tap("#guess");
-    assert.equal(await page.locator("#board .rank").count(), 0);
-    await page.tap('[aria-label="' + best + '"]');
-    await page.waitForSelector('#challenge:has-text("Correct")');
-    await page.tap("#step");
+    assert.equal(await page.locator("#guess,#step").count(), 0);
+    await page.selectOption("#pace", "1800");
+    await page.tap("#hold");
     await page.waitForSelector('#count:text-is("2")');
-    await page.tap("#guess");
+    await page.tap("#hold");
+    await page.waitForSelector('#status:text-is("Paused")');
     await page.waitForSelector("#board .rank");
     await page.tap("#replay");
     await page.waitForSelector('#count:text-is("0")');
@@ -97,6 +95,25 @@ const { chromium } = require("playwright"),
     assert.equal(await page.locator("#board button").count(), 361);
     await page.selectOption("#preset", { label: "32 × 32" });
     await page.waitForSelector('#board button[aria-label="AF32"]');
+    await page.tap("#zoom");
+    assert(
+      await page
+        .locator("#board")
+        .evaluate((b) => b.getBoundingClientRect().width < innerWidth),
+    );
+    await page.tap("#focus");
+    await page.waitForSelector("#focusmode[open] #board");
+    await page.tap("#zoom");
+    assert(
+      await page
+        .locator("#boardscroll")
+        .evaluate((b) => b.scrollLeft > 0 && b.scrollTop > 0),
+    );
+    await page.tap("#focus");
+    await page.waitForSelector("#focusmode[open]", { state: "hidden" });
+    await page.tap("#theme");
+    assert(await page.locator("body.light").count());
+    await page.tap("#theme");
     await page.selectOption("#preset", { label: "Custom…" });
     await page.fill("#width", "32");
     await page.fill("#height", "24");
@@ -129,6 +146,7 @@ const { chromium } = require("playwright"),
     await page.tap("#challengeStart");
     await page.waitForSelector('#count:text-is("1")');
     await page.waitForSelector('#board [aria-label="J10 X"]');
+    await page.waitForSelector('#review:has-text("Best"):has-text("Exact")');
     await page.tap('[aria-label="K11"]');
     await page.waitForSelector('#count:text-is("3")');
     assert.equal(await page.locator("#board .cross").count(), 2);
@@ -137,10 +155,12 @@ const { chromium } = require("playwright"),
     await page.goto(link.href);
     await page.waitForSelector('#board [aria-label="Q17 X"]');
     await page.waitForSelector('#rule:text-is("4 in a row")');
-    assert(await page.locator('#board [aria-label="Q17 X"]').evaluate((el) => {
-      const box = el.getBoundingClientRect();
-      return box.left > 0 && box.right < innerWidth;
-    }));
+    assert(
+      await page.locator('#board [aria-label="Q17 X"]').evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return box.left > 0 && box.right < innerWidth;
+      }),
+    );
     for (let ply = 1; ply <= 11; ply += 2) {
       await page.waitForSelector('#count:text-is("' + ply + '")');
       if ((await page.locator("#turn").textContent()) === "X wins") break;

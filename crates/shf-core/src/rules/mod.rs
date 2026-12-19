@@ -38,7 +38,9 @@ impl Rules {
     }
     /// Verified center opening from an empty square as the first player.
     pub fn winning_opening(self) -> bool {
-        !self.ultimate && self.w == self.h && matches!((self.k, self.w), (3, 4..) | (4, 6..))
+        !self.ultimate
+            && self.w == self.h
+            && matches!((self.k, self.w), (2, 2..) | (3, 4..) | (4, 6..))
     }
     pub fn is_ultimate(self) -> bool {
         self.ultimate

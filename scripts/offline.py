@@ -23,7 +23,7 @@ worker += "\n" + script("worker.js").replace(
     + encode("wasm/shf_wasm_bg.wasm")
     + '"),c=>c.charCodeAt(0))});',
 )
-ui = "\n".join(map(script, ("icons.js", "audio.js", "ui.js")))
+ui = "\n".join(map(script, ("icons.js", "audio.js", "board.js", "ui.js")))
 ui = ("const workerURL = URL.createObjectURL(new Blob([" + json.dumps(worker)
       + "],{type:'text/javascript'}));\n" +
       ui.replace('new URL("./worker.js", import.meta.url)', "workerURL"))
@@ -31,10 +31,12 @@ html = (web / 'index.html').read_text().replace(
     'assets/fish.svg', 'data:image/svg+xml;base64,' + encode("assets/fish.svg")
 ).replace(
     '<link rel="stylesheet" href="css/style.css" />',
-    '<style>' + (web / 'css/style.css').read_text() + '</style>'
+    '<style>' + (web / 'css/style.css').read_text().replace(
+        '../assets/inter.woff2', 'data:font/woff2;base64,' + encode('assets/inter.woff2')) + '</style>'
 ).replace(
     '<script src="js/ui.js" type="module"></script>',
     '<script type="module">' + ui + '</script>'
 )
+html = html.replace("</head>", "<!-- " + (web / "assets/Inter-LICENSE.txt").read_text() + " -->\n</head>")
 assert "workerURL," in html and "module_or_path:Uint8Array" in html
 (root / "target/SecondHandFish.html").write_text(html)

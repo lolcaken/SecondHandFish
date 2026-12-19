@@ -13,6 +13,21 @@ pub fn review(after: &Board) -> Option<Review> {
     let played = after.last()?;
     let mut before = after.clone();
     before.undo();
+    if before.rules().winning_opening() && before.turn() == 0 {
+        let mut probes = 512;
+        if let Some(line) = crate::threats::opening(&mut before, || {
+            probes -= 1;
+            probes >= 0
+        }) && line[0] == played
+        {
+            return Some(Review {
+                label: "Best",
+                reason: "This move forces a win against every reply.",
+                best: played,
+                exact: true,
+            });
+        }
+    }
     let mut r = search(
         &before,
         Limits {

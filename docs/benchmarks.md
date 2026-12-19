@@ -2,6 +2,39 @@
 
 Run on an x86-64 Linux cloud machine reporting AMD EPYC 9V74, stable Rust 1.90.0. These timings depend on the VM, cache and concurrent load. No GPU or hardware-specific compiler flags.
 
+## Long targets and defensive search
+
+A paired match against the [previous published version](https://github.com/lolcaken/SecondHandFish/commit/d565f24091ad5b3402a0b115b541f7acf9897064) used one engine thread, 1 MiB hash, a depth limit of 120 and one variation. Each pair reuses the same two-stone opening with sides reversed. The counts are from the new engine's perspective. A separate Python replay checked every move, stop point and result.
+
+| Target | Board sides | Nodes per move | Wins | Draws | Losses |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [Five](fives.txt) | 7, 10, 15, 19, 25, 32 | 2,500 | 50 | 21 | 49 |
+| [Six to ten](long-targets.txt) | 10, 15, 19 | 512 | 0 | 64 | 0 |
+
+The five-in-a-row score of 50.4% is close to even. These matches do not establish a strength advantage. On the long-target set, the new engine visited 1,758,388 nodes against 3,345,232 for the previous version, about 47% fewer. The dead-draw shortcut skips further search in fully blocked positions. The timing fields include concurrent load and should not be used for speed comparisons.
+
+Reproduce with the archived executable at `./published`.
+
+```sh
+python3 scripts/match.py ./published target/release/secondhandfish --seed 1741 --nodes 2500 --boards 7 10 15 19 25 32 --pairs 10 --log fives.jsonl
+python3 scripts/match.py ./published target/release/secondhandfish --seed 482 --nodes 512 --boards 10k6 15k6 19k6 10k7 15k7 15k8 15k9 15k10 --pairs 4 --log long.jsonl
+python3 scripts/verify_rows.py fives.jsonl long.jsonl
+```
+
+### Self-play through ten in a row
+
+The [Rust runner](../crates/shf-tools/examples/selfplay.rs) plays two games concurrently. Each engine uses a single search thread, 1 MiB hash and the Unleashed depth ceiling of 120. The arguments specify node limit, variation count, first opening, exclusive end and square sizes. Opening 0 is empty. Openings 1–9 fix X at the center and vary O's reply. The large matrix has 450 games per node budget, 50 for each target from two through ten. Small boards add 35 empty starts through the longest legal target. Game order and elapsed time may vary.
+
+```sh
+cargo build --locked --release -p shf-tools --example selfplay
+target/release/examples/selfplay 2500 3 0 10 10 15 19 25 32 > main.csv
+target/release/examples/selfplay 512 3 0 10 10 15 19 25 32 > quick.csv
+target/release/examples/selfplay 2500 3 0 1 3 4 5 6 7 8 9 > small.csv
+python3 scripts/verify_rows.py main.csv quick.csv small.csv
+```
+
+The checker scans outward from each move in four directions using a plain Python grid. It rejects duplicates, off-board coordinates, mismatched prescribed openings, moves after victory, incomplete draws and mismatched results. Wins by one mark in a self-play sample do not prove a winning strategy.
+
 ## Verified opening upgrade vs 0a9855d
 
 The published build at `0a9855d` was archived before development. All games used one worker, 1 MiB of hash per engine, MultiPV 1 and a depth ceiling of 120. Each pair uses the same opening and swaps sides. No position was adjudicated. Reports give the new version's wins, draws and losses. The deterministic node run and clock run use different seeds from development.

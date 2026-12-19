@@ -30,7 +30,14 @@ pub(super) fn attack(
     }
     let mut moves = Vec::new();
     let mut add = |m| {
-        if let Some(([_, _, x, _, c], [a, z])) = b.shape_scores(m)
+        if b.r.k >= 6 {
+            // A move in a K-3 window can set up a fork on the next turn.
+            // defend() checks the actual endpoints before accepting a line.
+            let [_, _, x, _, c] = b.long_patterns(m);
+            if x > 0 || b.creates_three(m) {
+                moves.push((x * 10000 + c, m));
+            }
+        } else if let Some(([_, _, x, _, c], [a, z])) = b.shape_scores(m)
             && (x > 0 || b.creates_open(m))
         {
             moves.push((a * 16 + z.min(120) + c, m));

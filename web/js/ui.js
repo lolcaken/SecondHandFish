@@ -1,7 +1,23 @@
+import { mark, icon } from "./icons.js";
+import { createBoard } from "./board.js";
 import { cue, toggle } from "./audio.js";
-const grades = new Map();
-const gradesKey = (n) =>
-  [game.w, game.h, game.k, game.u, ...game.moves.slice(0, n)].join(",");
+// Keep only reviews on this branch. Shared prefixes survive undo and replay.
+const grades = [];
+let branch = [];
+function switchBranch(next) {
+  let prefix = 0;
+  const all = next.moves.concat(redo);
+  if (
+    game.w === next.w &&
+    game.h === next.h &&
+    game.k === next.k &&
+    game.u === next.u
+  ) {
+    while (prefix < all.length && all[prefix] === branch[prefix]) prefix++;
+  }
+  grades.length = prefix;
+  branch = all;
+}
 const badges = {
   Brilliant: "!!",
   Great: "!",
@@ -26,7 +42,7 @@ function reviewCard(g) {
   el.style.setProperty("--grade", color);
   el.innerHTML =
     name(game.moves.at(-1)) +
-    " &nbsp; <b>" +
+    " <b>" +
     badges[g.label] +
     " " +
     g.label +
@@ -37,7 +53,6 @@ function reviewCard(g) {
     (bad ? " Try " + name(g.best) + "." : "") +
     "</small>";
 }
-import { mark, icon } from "./icons.js";
 const $ = (id) => document.getElementById(id);
 const presets = [3, 4, 5, 6, 7, 8, 10, 15, 19, 21, 25, 30, 32].map((w) => ({
   w,
@@ -53,7 +68,7 @@ let game = { ...presets[0], moves: [0, 4, 8, 6] },
   opt = {
     side: 0,
     mode: 0,
-    level: 7,
+    level: 8,
     ms: 1500,
     unlimited: false,
     pv: 3,
@@ -65,7 +80,7 @@ let game = { ...presets[0], moves: [0, 4, 8, 6] },
 const explanations = [
   "Play either side. Tap a suggested move to explore its line.",
   "You play {side}. The engine replies automatically. Use Undo to try a different move.",
-  "Watch the ranked choices, or tap Predict to guess the engine’s next move.",
+  "The engine plays both sides. Pause to inspect a position or change the pace.",
   "Take turns on this device. Move reviews appear after each turn.",
 ];
 const modes = Array.from($("modes").children);
@@ -98,12 +113,13 @@ function syncForm() {
     m === 0
       ? "Use 0 for an instant result. Unlimited analysis runs until you pause or the search finishes."
       : "Use 0 for an instant move.";
+  $("advanced").hidden = m === 3;
   $("classicHint").hidden = m === 3;
   $("challengeStart").hidden = !starting || m !== 1;
   $("classicHint").textContent = state?.winningOpening
     ? "X can force a win from an empty board. Choose O to face the winning strategy."
     : game.w === 3 && game.h === 3 && game.k === 3
-      ? "The engine plays perfectly at every level on this board."
+      ? "Perfect play at every level. Unleashed is strongest on larger boards."
       : "Unleashed has the highest search depth. More thinking time helps on larger boards.";
 }
 $("mode").onchange = $("side").onchange = $("unlimited").onchange = syncForm;
@@ -135,23 +151,24 @@ function valid(g) {
     throw Error("Invalid position");
 }
 let readyMove = false,
-  predict = false,
-  answer = null,
-  hits = 0,
-  attempts = 0,
-  replaying = false;
-const predicting = () =>
-  opt.mode === 2 && predict && !state.result && answer === null;
+  replaying = false,
+  pending = false;
+const boardView = createBoard($, letter, (i) => {
+  if (!auto() && state.legal.includes(i)) move(i);
+});
+document.querySelectorAll("button[aria-label]").forEach((btn) => {
+  btn.title = btn.getAttribute("aria-label");
+});
 function schedule() {
   clearTimeout(timer);
   if (replaying) {
     if (!redo.length) {
       replaying = false;
-      $("replay").innerHTML = icon("play") + "Replay";
+      $("replay").innerHTML = icon("play");
       return;
     }
     timer = setTimeout(() => jump(game.moves.length + 1, true), 1000);
-  } else if (readyMove && auto() && !opt.paused && !predicting()) {
+  } else if (readyMove && auto() && !opt.paused) {
     const selected = report.lines[0].pv[0];
     timer = setTimeout(
       () => move(selected),
@@ -162,81 +179,59 @@ function schedule() {
 function controls() {
   const watch = opt.mode === 2 && !state.result;
   $("watchbar").hidden = !watch;
-  $("hold").textContent = opt.paused ? "Resume" : "Pause";
-  $("guess").setAttribute("aria-pressed", predict);
-  $("step").disabled = !readyMove || predicting();
-  $("step").textContent = !readyMove ? "Wait…" : "Step";
-  $("challenge").hidden = !watch || !predict;
-  if (watch && predict) {
-    $("challenge").textContent =
-      hits +
-      "/" +
-      attempts +
-      " · " +
-      (answer !== null
-        ? answer
-        : readyMove
-          ? "Tap the move you think ranks first."
-          : "Finding the best move…");
-  }
-  $("pause").innerHTML = icon(opt.paused ? "play" : "pause");
-}
-function choose(i) {
-  if (!auto()) return move(i);
-  if (!predicting() || !readyMove) return;
-  const best = report.lines[0].pv[0];
-  attempts++;
-  if (i === best) hits++;
-  answer =
-    (i === best ? "Correct! " : "You chose " + name(i) + ". ") +
-    "Top move " +
-    name(best) +
-    ". Tap Step.";
-  opt.paused = true;
-  display(true);
+  const action = opt.paused ? "play" : "pause";
+  $("hold").innerHTML = icon(action) + (opt.paused ? "Resume" : "Pause");
+  $("pause").hidden =
+    opt.mode === 2 ||
+    opt.mode === 3 ||
+    !!state.result ||
+    (readyMove && opt.mode === 0 && !opt.paused);
+  $("pause").innerHTML = icon(action);
+  $("pause").title = opt.paused ? "Resume analysis" : "Pause analysis";
 }
 function run(next = game, sound = false, playing = false) {
   replaying = playing;
   readyMove = false;
-  answer = null;
-  if (opt.mode !== 2) predict = false;
-  $("step").disabled = true;
-  $("step").textContent = !readyMove ? "Wait…" : "Step";
   valid(next);
+  pending = true;
   clearTimeout(timer);
   worker?.terminate();
   const w = (worker = new Worker(new URL("./worker.js", import.meta.url), {
     type: "module",
   }));
   w.onerror = () => {
-    if (w === worker) fail("Worker failed to start");
+    if (w === worker) {
+      pending = false;
+      fail("Worker failed to start");
+    }
   };
   w.onmessage = ({ data: d }) => {
     if (worker !== w) return;
     if (d.error) {
+      pending = false;
       fail(d.error);
       if (next !== game) run();
       return;
     }
     if (d.history) {
-      for (let i = 0; i < d.history.length; i++)
-        grades.set(gradesKey(i + 1), d.history[i]);
+      for (let i = 0; i < d.history.length; i++) grades[i] = d.history[i];
       historyBadge();
       return;
     }
     if ("grade" in d) {
       if (sound) cue(state, d.grade?.label);
       if (d.grade) {
-        grades.set(gradesKey(game.moves.length), d.grade);
-        if (grades.size > 400) grades.delete(grades.keys().next().value);
+        grades[game.moves.length - 1] = d.grade;
         reviewCard(d.grade);
         historyBadge();
       }
       return;
     }
     if (d.state) {
+      pending = false;
       state = d.state;
       if (next !== game || !opt.paused) report = null;
+      switchBranch(next);
       game = next;
       render();
       if (replaying) schedule();
@@ -253,15 +248,14 @@ function run(next = game, sound = false, playing = false) {
   });
 }
 function move(i) {
+  if (pending || !state.legal.includes(i)) return;
   redo = [];
   run({ ...game, moves: [...game.moves, i] }, true);
 }
 function fresh(p = game) {
-  hits = attempts = 0;
-  predict = false;
   redo = [];
   opt.paused = false;
-  if (opt.level === 9 && !(p.w === 3 && p.h === 3 && p.k === 3)) opt.level = 7;
+  if (opt.level === 9 && !(p.w === 3 && p.h === 3 && p.k === 3)) opt.level = 8;
   run({ ...p, moves: [] });
 }
 function jump(n, playing = false) {
@@ -280,10 +274,9 @@ function render() {
       ? "You play O. From the center, X can force a win. How long can you hold out?"
       : describe(opt.mode, opt.side);
   $("title").textContent = u ? "Ultimate" : "Tic-Tac-Toe";
-  const p = presets.findIndex(
-    (a) => a.w === w && a.h === h && a.u === u,
-  );
-  $("preset").options[presets.length].textContent = p < 0 ? w + " × " + h : "Custom…";
+  const p = presets.findIndex((a) => a.w === w && a.h === h && a.u === u);
+  $("preset").options[presets.length].textContent =
+    p < 0 ? w + " × " + h : "Custom…";
   $("preset").selectedIndex = p < 0 ? presets.length : p;
   $("analysis").classList.toggle("active", !opt.mode);
   $("play").classList.toggle("active", opt.mode === 1);
@@ -293,73 +286,54 @@ function render() {
   $("turn").innerHTML = state.result
     ? ["", "X wins", "O wins", "Draw"][state.result]
     : mark(state.turn) +
-      "XO"[state.turn] +
-      (auto() ? " · Engine to move" : " to move");
-  const surface = $("surface"),
-    b = $("board");
-  const large = Math.max(w, h) >= 19;
-  $("boardscroll").classList.toggle("oversized", large);
-  $("boardscroll").tabIndex = large ? 0 : -1;
-  surface.style.width = large
-    ? w * 28 + "px"
-    : Math.min(100, (100 * w) / h) + "%";
-  surface.style.aspectRatio = w + "/" + h;
-  b.style.gridTemplate = "repeat(" + h + ",1fr) / repeat(" + w + ",1fr)";
-  b.style.setProperty("--gap", Math.max(w, h) > 6 ? "1px" : "2px");
-  $("rows").innerHTML = Array.from(
-    { length: h },
-    (_, i) => "<span>" + (i + 1) + "</span>",
-  ).join("");
-  $("cols").innerHTML = Array.from(
-    { length: w },
-    (_, i) => "<span>" + letter(i) + "</span>",
-  ).join("");
-  b.classList.toggle("tiles", Math.max(w, h) <= 6);
-  b.replaceChildren();
-  state.cells.forEach((v, i) => {
-    let el = document.createElement("button"),
-      legal = state.legal.includes(i);
-    el.ariaLabel = name(i) + (v ? " " + " XO"[v] : "");
-    if (v) el.innerHTML = mark(v - 1);
-    if (moves.at(-1) === i) el.className = "last";
-    if (u) {
-      if (!legal && !v) el.classList.add("blocked");
-      if (i % 3 === 2 && i % 9 !== 8)
-        el.style.borderRight = "3px solid var(--grid)";
-      if (Math.floor(i / 9) % 3 === 2 && i < 54)
-        el.style.borderBottom = "3px solid var(--grid)";
-      const sector =
-        state.sectors[Math.floor(i / 27) * 3 + Math.floor((i % 9) / 3)];
-      if (sector)
-        el.style.background = [
-          "",
-          "var(--tint)",
-          "color-mix(in srgb,var(--red) 18%,var(--bg))",
-          "var(--bg)",
-        ][sector];
-    }
-    if (state.winning?.includes(i)) el.classList.add("won");
-    if (v) el.classList.add(v === 1 ? "cross" : "ring");
-    el.disabled = !legal || auto();
-    el.onclick = () => choose(i);
-    b.append(el);
-  });
-  if (large) {
-    const scroll = $("boardscroll");
-    const cell = b.children[moves.at(-1) ?? Math.floor(h / 2) * w + Math.floor(w / 2)];
-    const view = scroll.getBoundingClientRect();
-    const box = cell.getBoundingClientRect();
-    if (!n || box.left < view.left || box.right > view.right)
-      scroll.scrollLeft += box.left + box.width / 2 - view.left - scroll.clientWidth / 2;
-    if (!n || box.top < view.top || box.bottom > view.bottom)
-      scroll.scrollTop += box.top + box.height / 2 - view.top - scroll.clientHeight / 2;
-  }
+      (opt.mode === 1
+        ? auto()
+          ? "Engine to move"
+          : "Your move"
+        : opt.mode === 2
+          ? "#" + (n + 1)
+          : "XO"[state.turn] + " to move");
+  $("turn").setAttribute(
+    "aria-label",
+    state.result
+      ? $("turn").textContent
+      : "XO"[state.turn] + " to move, move " + (n + 1),
+  );
+  document
+    .querySelector("aside")
+    .classList.toggle(
+      "review-first",
+      opt.mode === 1 || opt.mode === 3 || !!state.result,
+    );
+  $("ply").textContent = state.result ? n + " moves" : "Move " + (n + 1);
+  $("ply").hidden = opt.mode === 2 && !state.result;
+  boardView.draw(game, state, auto());
   $("undo").disabled = $("back").disabled = !n;
   $("forward").disabled = !redo.length;
   $("count").textContent = n;
   const history = $("history");
-  history.replaceChildren();
-  moves.concat(redo).forEach((i, j) => {
+  // Retain unchanged move buttons when a new move arrives, especially
+  // for long games and replays. Never leave stale grades on a new branch.
+  history.querySelector("small")?.remove();
+  const buttons = history.querySelectorAll("button");
+  let common = 0;
+  while (
+    common < buttons.length &&
+    common < branch.length &&
+    buttons[common].dataset.square === name(branch[common])
+  ) {
+    const btn = buttons[common];
+    btn.classList.toggle("current", common + 1 === n);
+    if (common >= n || !grades[common]) {
+      btn.querySelector("em")?.remove();
+      btn.removeAttribute("title");
+    }
+    common++;
+  }
+  const keep = common + Math.ceil(common / 2);
+  while (history.childElementCount > keep) history.lastElementChild.remove();
+  for (let j = common; j < branch.length; j++) {
+    const i = branch[j];
     if (!(j % 2))
       history.insertAdjacentHTML(
         "beforeend",
@@ -375,19 +349,21 @@ function render() {
       name(i);
     if (j + 1 === n) btn.className = "current";
     btn.onclick = () => jump(j + 1);
+    btn.dataset.square = name(i);
     history.append(btn);
-  });
+  }
   $("playback").hidden = !(n + redo.length);
-  $("replay").innerHTML =
-    icon(replaying ? "pause" : "play") + (replaying ? "Stop" : "Replay");
+  $("replay").innerHTML = icon(replaying ? "pause" : "play");
+  $("replay").title = replaying ? "Stop replay" : "Replay moves";
+  $("replay").setAttribute("aria-label", $("replay").title);
   $("end").disabled = !redo.length;
   historyBadge();
-  reviewCard(grades.get(gradesKey(n)));
+  reviewCard(grades[n - 1]);
   const current = history.querySelector(".current");
   if (current)
     history.scrollTop =
       current.offsetTop - history.offsetTop - history.clientHeight / 2 + 20;
-  if (!moves.length)
+  if (!moves.length && !redo.length)
     history.innerHTML =
       "<small>Moves will appear here after the first turn.</small>";
 
@@ -416,15 +392,16 @@ function arrow(pv = []) {
 }
 function display(done) {
   controls();
-  if (opt.mode === 2)
-    for (const i of state.legal)
-      $("board").children[i].disabled = !(predicting() && readyMove);
-  const r = predicting() ? null : report,
+  const r = report,
     lines = r?.lines || [],
     score = lines[0]?.score || 0,
     t = state.turn;
   const winner =
     state.result || (!r?.proof ? 0 : r.proof === 1 ? t + 1 : 2 - t);
+  $("status").classList.toggle(
+    "live",
+    !done && !opt.paused && !state.result && opt.mode !== 3,
+  );
   $("status").textContent = state.result
     ? "Finished"
     : opt.mode === 3
@@ -437,21 +414,26 @@ function display(done) {
             ? "Tablebase"
             : "Complete";
   const top = lines[0]?.pv;
-  $("advice").textContent = state.result
-    ? "Game complete. Restart or step back to review."
-    : top
-      ? "Top move · " +
-        name(top[0]) +
-        (r.proof === 1 && top.length > 1 && game.w <= 4 && game.h <= 4
-          ? "  ·  Win in " +
-            Math.ceil(top.length / 2) +
-            (top.length > 2 ? " moves" : " move")
-          : "")
-      : opt.paused
-        ? "Resume to continue."
-        : opt.mode === 3
-          ? "Open Analysis to see suggested moves."
-          : "Evaluating position…";
+  $("advice").textContent = state.blockedDraw
+    ? "Every possible line is blocked."
+    : state.result
+      ? "Game complete. Choose a move in history to review."
+      : top
+        ? "Top move · " +
+          name(top[0]) +
+          (r.proof === 1 &&
+          top.length > 1 &&
+          ((game.w === 4 && game.h === 4 && game.k === 4) ||
+            (game.w === 3 && game.h === 3 && game.k === 3))
+            ? "  ·  Win in " +
+              Math.ceil(top.length / 2) +
+              (top.length > 2 ? " moves" : " move")
+            : "")
+        : opt.paused
+          ? "Resume to continue."
+          : opt.mode === 3
+            ? "Open Analysis to see suggested moves."
+            : "Evaluating position…";
   $("verdict").innerHTML =
     (state.result
       ? ["", "X wins", "O wins", "Draw"][state.result]
@@ -466,8 +448,16 @@ function display(done) {
               : opt.mode === 3
                 ? "Local match"
                 : "Thinking…") +
-    "<span>" +
-    (r?.proof != null ? "Exact" : r ? (score > 0 ? "+" : "") + score : "") +
+    (r?.proof != null ? '<span class="exact">' : "<span>") +
+    (r?.proof != null
+      ? icon("check") + "Exact"
+      : r
+        ? Math.abs(score) > 500000
+          ? score > 0
+            ? "Likely win"
+            : "Likely loss"
+          : (score > 0 ? "+" : "") + score
+        : "") +
     "</span>";
   $("bar").style.width =
     (winner === 1
@@ -475,10 +465,16 @@ function display(done) {
       : winner === 2
         ? 0
         : 50 + (t ? -1 : 1) * 46 * Math.tanh(score / 500)) + "%";
+  $("stats").hidden = !!state.result || opt.mode === 3;
   $("stats").innerHTML = Object.entries({
     Depth: r?.depth,
     Nodes: r?.nodes,
-    NPS: r?.ms ? r.nps : null,
+    NPS: r?.nps
+      ? Intl.NumberFormat("en", {
+          notation: "compact",
+          maximumFractionDigits: 1,
+        }).format(r.nps)
+      : null,
     Time: r && (r.ms || "&lt;1") + " ms",
     Hash: r && r.hashfull / 10 + "%",
   })
@@ -494,11 +490,7 @@ function display(done) {
   $("multi").textContent = lines.length + " / " + opt.pv;
   $("lines").parentElement.hidden = !lines.length;
   $("lines").replaceChildren();
-  Array.from($("board").children).forEach((el) => {
-    el.classList.remove("best");
-    el.style.boxShadow = "";
-    el.querySelector(".rank")?.remove();
-  });
+  boardView.clearRanks();
   lines.forEach(({ score, pv }, j) => {
     const btn = document.createElement("button");
     btn.className = "line";
@@ -515,34 +507,26 @@ function display(done) {
           ? "Draw"
           : String(score);
     btn.innerHTML =
-      j +
-      1 +
-      '<strong class="' +
-      (score > 0 ? "x" : score < 0 ? "o" : "") +
-      '">' +
-      s +
-      "</strong><span>" +
+      '<span class="rank">' +
+      (j + 1) +
+      '</span><span class="moves">' +
       pv
         .map(
           (cell, index) =>
-            '<em class="' +
-            ((index + t) % 2 ? "o" : "x") +
-            '">' +
-            name(cell) +
-            "</em>",
+            "<em>" + mark((index + t) % 2) + name(cell) + "</em>",
         )
-        .join(" ") +
-      "</span>";
+        .join("") +
+      '</span><strong class="' +
+      (score > 0 ? "positive" : score < 0 ? "negative" : "") +
+      '">' +
+      s +
+      "</strong>";
     btn.disabled = auto();
     btn.onclick = () => move(pv[0]);
     btn.onmouseenter = () => arrow(pv);
     btn.onmouseleave = () => arrow(lines[0].pv);
     $("lines").append(btn);
-    if (opt.hints && opt.mode !== 3) {
-      const cell = $("board").children[pv[0]];
-      if (!j) cell.classList.add("best");
-      cell.innerHTML = '<span class="rank">' + (j + 1) + "</span>";
-    }
+    if (opt.hints && opt.mode !== 3) boardView.rank(pv[0], j);
   });
   arrow(lines[0]?.pv);
 }
@@ -575,8 +559,7 @@ $("pause").onclick = () => {
   opt.paused = !opt.paused;
   if (opt.mode === 2) {
     replaying = false;
-    $("replay").innerHTML = icon("play") + "Replay";
-    if (!opt.paused && predict) predict = false;
+    $("replay").innerHTML = icon("play");
     display(readyMove);
     schedule();
   } else run();
@@ -584,8 +567,12 @@ $("pause").onclick = () => {
 try {
   document.body.classList.toggle("light", localStorage.shfTheme === "light");
 } catch {}
+$("theme").innerHTML = icon(
+  document.body.classList.contains("light") ? "moon" : "sun",
+);
 $("theme").onclick = () => {
   const light = document.body.classList.toggle("light");
+  $("theme").innerHTML = icon(light ? "moon" : "sun");
   try {
     localStorage.shfTheme = light ? "light" : "dark";
   } catch {}
@@ -599,10 +586,16 @@ function targetNote() {
   const max = Math.max(+$("width").value, +$("height").value);
   $("length").max = Math.max(2, max);
   const k = +$("length").value;
-  $("length").setCustomValidity(k > max ? "Choose a target that fits the board." : "");
+  $("length").setCustomValidity(
+    k > max ? "Choose a target that fits the board." : "",
+  );
   $("target-note").textContent =
     k >= 2 && k <= max && Number.isInteger(k)
-      ? "First to line up " + k + " Xs or " + k + " Os wins. Horizontal, vertical and diagonal lines count."
+      ? "First to line up " +
+        k +
+        " Xs or " +
+        k +
+        " Os wins. Horizontal, vertical and diagonal lines count."
       : "Choose a target from 2 to the longest side of your board.";
 }
 function editBoard() {
@@ -694,19 +687,6 @@ $("load").onclick = () => {
 };
 $("hold").onclick = () => $("pause").click();
 $("pace").onchange = schedule;
-$("step").onclick = () => {
-  if (!readyMove || predicting()) return;
-  opt.paused = true;
-  move(report.lines[0].pv[0]);
-};
-$("guess").onclick = () => {
-  predict = !predict;
-  answer = null;
-  opt.paused = true;
-  replaying = false;
-  clearTimeout(timer);
-  display(readyMove);
-};
 $("replay").onclick = () => {
   opt.mode = 0;
   opt.paused = false;
@@ -714,13 +694,7 @@ $("replay").onclick = () => {
 };
 $("end").onclick = () => jump(game.moves.length + redo.length);
 $("mistake").onclick = () => {
-  const all = game.moves.concat(redo);
-  const errors = all.map(
-    (_, i) =>
-      grades.get(
-        [game.w, game.h, game.k, game.u, ...all.slice(0, i + 1)].join(","),
-      )?.label,
-  );
+  const errors = grades.slice(0, game.moves.length).map((g) => g?.label);
   for (const label of ["Blunder", "Miss", "Mistake", "Inaccuracy"]) {
     const i = errors.indexOf(label);
     if (i >= 0) {
@@ -758,7 +732,9 @@ $("challengeStart").onclick = () => {
   $("config").close();
   challengeGame(19);
 };
-const challengeSize = Number(new URLSearchParams(location.search).get("challenge"));
+const challengeSize = Number(
+  new URLSearchParams(location.search).get("challenge"),
+);
 if (location.hash.startsWith("#position=")) {
   try {
     if (location.hash.length > 8192) throw Error();
@@ -768,17 +744,25 @@ if (location.hash.startsWith("#position=")) {
     fail("Invalid position link");
     run();
   }
-} else if (Number.isInteger(challengeSize) && challengeSize >= 6 && challengeSize <= MAX_SIDE) {
+} else if (
+  Number.isInteger(challengeSize) &&
+  challengeSize >= 6 &&
+  challengeSize <= MAX_SIDE
+) {
   challengeGame(challengeSize);
 } else run();
 
 function historyBadge() {
+  $("mistake").hidden = true;
   $("history")
     .querySelectorAll("button")
     .forEach((btn, i) => {
-      if (i >= game.moves.length || btn.querySelector("em")) return;
-      const g = grades.get(gradesKey(i + 1));
+      if (i >= game.moves.length) return;
+      const g = grades[i];
       if (!g) return;
+      if (["Blunder", "Miss", "Mistake", "Inaccuracy"].includes(g.label))
+        $("mistake").hidden = false;
+      if (btn.querySelector("em")) return;
       btn.title = g.label + " · " + g.reason;
       btn.style.setProperty(
         "--grade",

@@ -105,7 +105,7 @@ pub fn prove(b: &mut Board, limit: u64, mut tick: impl FnMut() -> bool) -> Optio
         }
     }
     let mut budget = limit / 2;
-    if matches!(b.r.k, 4 | 5) {
+    if b.r.k >= 4 {
         let reserved = budget / 3;
         for depth in [2, 3, 5] {
             if let Some(pv) = forcing::attack(b, depth, &mut || {
@@ -156,10 +156,19 @@ pub(crate) fn opening(b: &mut Board, mut tick: impl FnMut() -> bool) -> Option<V
     if b.cell(center) != 1 || b.ply() > 10 {
         return None;
     }
-    let max = if k == 3 {
+    let max = if k <= 3 {
         0
     } else {
         4u8.saturating_sub(b.ply() as u8 / 2)
     };
     (max.min(2)..=max).find_map(|d| forcing::attack(b, d, &mut tick))
+}
+
+/// Search for a concrete refutation of a proposed move. A timeout or
+/// incomplete attack says nothing about its safety.
+pub(crate) fn refuted(b: &mut Board, m: usize, mut tick: impl FnMut() -> bool) -> bool {
+    b.play(m).unwrap();
+    let loses = b.result() == 0 && forcing::attack(b, 3, &mut tick).is_some();
+    b.undo();
+    loses
 }

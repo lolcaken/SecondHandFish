@@ -11,64 +11,83 @@
     <header>
       <nav>
         <strong
-          ><img src="assets/fish.svg" width="39" alt="" />SecondHandFish</strong
+          ><img src="assets/fish.svg" alt="" />SecondHand<span
+            >Fish</span
+          ></strong
         >
-        <button id="help" aria-label="How to play" data-i="help"></button
-        ><button id="sound" aria-label="Toggle sound" data-i="sound"></button
-        ><button id="theme" aria-label="Toggle theme" data-i="sun"></button
-        ><button
-          id="settings"
-          aria-label="Engine settings"
-          data-i="settings"
-        ></button>
+        <div id="modes" aria-label="Game modes">
+          <button id="analysis" data-i="pulse">Analysis</button>
+          <button id="play" data-i="cpu">Vs engine</button>
+          <button data-i="watch">Watch</button>
+          <button data-i="local">Two players</button>
+        </div>
+        <div class="tools">
+          <button id="sound" aria-label="Toggle sound" data-i="sound"></button>
+          <button id="theme" aria-label="Toggle theme" data-i="sun"></button>
+          <button id="help" aria-label="How to play" data-i="help"></button>
+          <button
+            id="settings"
+            aria-label="Engine settings"
+            data-i="settings"
+          ></button>
+        </div>
       </nav>
     </header>
     <main>
       <div class="top">
         <h1 id="title">Tic-Tac-Toe</h1>
-        <select id="preset" aria-label="Board size"></select>
+        <div class="rules">
+          <div class="select" data-i="grid">
+            <select id="preset" aria-label="Board size"></select>
+          </div>
+          <button
+            id="rule"
+            aria-haspopup="dialog"
+            title="Change the winning length"
+          ></button>
+        </div>
         <button class="primary" id="reset" data-i="plus">New game</button>
       </div>
-      <div id="modes" aria-label="Game modes">
-        <button id="analysis" data-i="pulse">Analysis</button
-        ><button id="play" data-i="cpu">Vs engine</button
-        ><button data-i="watch">Watch</button
-        ><button data-i="local">Two players</button>
-      </div>
-      <div id="explain"></div>
       <section>
         <article>
-          <div class="turn"><b id="turn"></b><button id="rule" aria-haspopup="dialog" title="Change the winning length"></button></div>
-          <div class="watchbar" id="watchbar" hidden>
-            <button id="hold">Pause</button
-            ><button id="step" data-i="right">Step</button>
-            <select id="pace" aria-label="Time to show choices">
-              <option value="500">Fast</option>
-              <option value="1800" selected>Normal</option>
-              <option value="4000">Slow</option>
-            </select>
-            <button id="guess" aria-pressed="false">Predict</button>
+          <div class="turn">
+            <b id="turn" aria-live="polite"></b>
+            <small id="ply"></small>
+            <div id="watchbar" hidden>
+              <button id="hold"></button>
+              <select id="pace" aria-label="Playback speed">
+                <option value="500">Fast</option>
+                <option value="1800" selected>Normal</option>
+                <option value="4000">Slow</option>
+              </select>
+            </div>
+            <button id="zoom" hidden aria-label="Zoom board"></button>
+            <button
+              id="focus"
+              aria-label="Expand board"
+              data-i="expand"
+            ></button>
           </div>
-          <div id="challenge" hidden aria-live="polite"></div>
           <div id="boardscroll">
             <div id="surface">
               <div id="board"></div>
-              <svg id="arrows"></svg>
-              <div id="rows"></div>
-              <div id="cols"></div>
+              <svg id="arrows" aria-hidden="true"></svg>
+              <div id="rows" aria-hidden="true"></div>
+              <div id="cols" aria-hidden="true"></div>
             </div>
           </div>
-          <div class="actions">
-            <button id="undo" data-i="undo">Undo</button
-            ><button id="restart" data-i="restart">Restart</button
-            ><button id="transfer" data-i="share">Position</button>
+          <div class="actions board-tools">
+            <button id="undo" data-i="undo">Undo</button>
+            <button id="restart" data-i="restart">Restart</button>
+            <button id="transfer" data-i="share">Position</button>
           </div>
         </article>
         <aside>
-          <div class="panel">
+          <div class="panel engine">
             <div class="heading">
-              <i data-i="cpu"></i>Engine analysis <small id="status"></small
-              ><button
+              <i data-i="pulse"></i>Engine analysis
+              <small id="status"></small>
+              <button
                 id="pause"
                 aria-label="Pause or resume analysis"
                 data-i="pause"
@@ -85,47 +104,62 @@
               <div id="lines"></div>
             </div>
           </div>
-          <div class="panel">
+          <div class="panel log">
             <div class="heading">
-              <i data-i="history"></i>Move history <small id="count"></small
-              ><button
-                id="back"
-                aria-label="Previous move"
-                data-i="left"
-              ></button
-              ><button
-                id="forward"
-                aria-label="Next move"
-                data-i="right"
-              ></button>
+              <i data-i="history"></i>Move history <small id="count"></small>
+              <div id="playback" hidden>
+                <button
+                  id="back"
+                  aria-label="Previous move"
+                  data-i="left"
+                ></button>
+                <button
+                  id="replay"
+                  aria-label="Replay moves"
+                  data-i="play"
+                ></button>
+                <button
+                  id="forward"
+                  aria-label="Next move"
+                  data-i="right"
+                ></button>
+                <button id="end" aria-label="Latest move" data-i="end"></button>
+              </div>
             </div>
-            <div id="playback" class="watchbar" hidden>
-              <button id="replay" data-i="play">Replay</button
-              ><button id="mistake">Key move</button
-              ><button id="end">Latest</button>
-            </div>
-            <div id="review"></div>
             <div id="history"></div>
+            <div class="recap">
+              <div id="review"></div>
+              <button
+                id="mistake"
+                aria-label="Jump to a key mistake"
+                data-i="key"
+              >
+                Key move
+              </button>
+            </div>
           </div>
         </aside>
       </section>
       <footer>
-        SecondHandFish · Rust / WASM <span>Three squares ahead.</span>
+        <span id="explain"></span><span>Three squares ahead.</span>
       </footer>
     </main>
+    <dialog id="focusmode"></dialog>
     <dialog id="config">
       <form id="options">
         <h2>Game & engine</h2>
         <label
           >Mode<select id="mode">
             <option>Analysis</option>
-            <option>Human vs engine</option>
-            <option>Engine vs engine</option>
-            <option>Human vs human</option>
+            <option>Vs engine</option>
+            <option>Watch</option>
+            <option>Two players</option>
           </select></label
         >
         <p id="modeText"></p>
-        <button type="button" id="challengeStart">Play as O · 19×19 · 4 in a row</button>
+        <button type="button" id="challengeStart">
+          Play as O · 19×19 · 4 in a row
+        </button>
         <label
           >Human plays<select id="side">
             <option>X · first</option>
@@ -140,8 +174,8 @@
             <option>Expert</option>
             <option>Master</option>
             <option>Grandmaster</option>
-            <option selected>Maximum</option>
-            <option>SecondHandFish Unleashed</option>
+            <option>Maximum</option>
+            <option selected>Unleashed</option>
             <option>Perfect play · 3×3</option>
           </select></label
         >
@@ -162,16 +196,21 @@
         <label
           >Unlimited analysis<input id="unlimited" type="checkbox"
         /></label>
-        <label
-          >Hash (MiB)<input id="mb" type="number" min="1" max="128" value="8"
-        /></label>
-        <label
-          >Multi-PV<input id="pv" type="number" min="1" max="10" value="3"
-        /></label>
-        <label
-          >Candidate moves<input type="checkbox" id="hints" checked
-        /></label>
-        <label>Show line arrows<input type="checkbox" id="showArrows" /></label>
+        <details id="advanced">
+          <summary>Analysis settings</summary>
+          <label
+            >Hash (MiB)<input id="mb" type="number" min="1" max="128" value="8"
+          /></label>
+          <label
+            >Multi-PV<input id="pv" type="number" min="1" max="10" value="3"
+          /></label>
+          <label
+            >Candidate moves<input type="checkbox" id="hints" checked
+          /></label>
+          <label
+            >Show line arrows<input type="checkbox" id="showArrows"
+          /></label>
+        </details>
         <div class="actions">
           <button type="button" class="cancel">Cancel</button
           ><button class="primary">Apply</button>
@@ -182,26 +221,34 @@
       <h2>How to play</h2>
       <p>
         X starts. Make a straight line in any direction before your opponent
-        does. Tap the target above the board to change how many Xs or Os
-        you need in a row. Changing the rules starts a new game.
+        does. Tap the target above the board to change how many Xs or Os you
+        need in a row. Changing the rules starts a new game.
       </p>
       <div id="instructions"></div>
       <h3>Can you stop X?</h3>
-      <p>Open New game and choose Play as O. The engine can force a win
-        from the center on square boards with four in a row from 6×6 up,
-        or three in a row from 4×4 up. Try blocking both ends of a line.</p>
+      <p>
+        Open New game and choose Play as O. The engine can force a win from the
+        center on square boards with four in a row from 6×6 up, or three in a
+        row from 4×4 up. Try blocking both ends of a line.
+      </p>
+      <h3>Strongest settings</h3>
+      <p>
+        Unleashed gives SecondHandFish its highest depth limit. Increase
+        thinking time for harder positions. Choose one line under Analysis
+        settings to focus on a single reply. Classic 3×3 plays perfectly at
+        every level.
+      </p>
       <h3>Ultimate</h3>
       <p>
         Win three small boards in a line. Each square sends your opponent to the
         board in the same relative position. If that board is closed, they can
         play anywhere open.
       </p>
-      <h3>Watch & predict</h3>
+      <h3>Board controls</h3>
       <p>
-        Set the pace between moves. Pause to study the numbered choices, then
-        Step to play one move. Predict hides the suggestions until you tap a
-        square. Match the first move to score a point. Equal moves can be just
-        as good.
+        Expand the board for a closer look. On a large grid use the magnifier to
+        switch between the whole board and larger squares. Swipe to move around
+        when zoomed in.
       </p>
       <h3>Review & share</h3>
       <p>

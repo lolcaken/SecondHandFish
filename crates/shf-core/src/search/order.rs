@@ -31,8 +31,11 @@ impl Order {
         let prune = selective && !b.r.ultimate && b.size() > 36 && b.ply() != 0;
         let mut tactical_count = 0;
         let rank = |i| {
-            let ([a, z, x, y, c], shapes) =
-                b.shape_scores(i).unwrap_or_else(|| (b.patterns(i), [0; 2]));
+            let ([a, z, x, y, c], shapes) = if b.r.k >= 6 {
+                (b.long_patterns(i), [0; 2])
+            } else {
+                b.shape_scores(i).unwrap_or_else(|| (b.patterns(i), [0; 2]))
+            };
             let tactical = if a > 0 {
                 9000000
             } else if z > 0 {

@@ -74,6 +74,9 @@ impl Engine<'_> {
         if b.result() != 0 {
             return Some(if b.result() == 3 { 0 } else { p as i32 - WIN });
         }
+        if b.dead_draw() {
+            return Some(0);
+        }
         // A winning square is a fact even on the horizon. Two distinct
         // unanswered wins also settle this branch without searching siblings.
         let mut block = None;
@@ -273,6 +276,19 @@ pub fn search(
     }
     l.pv = l.pv.clamp(1, b.size());
     l.weight = l.weight.clamp(1, 100);
+    if b.dead_draw() {
+        r.proof = Some(0);
+        r.nodes = 1;
+        r.lines = b
+            .moves()
+            .take(l.pv)
+            .map(|m| Line {
+                score: 0,
+                pv: vec![m],
+            })
+            .collect();
+        return timed(r, start);
+    }
     if b.r.classic() {
         r.proof = tablebase::probe(&b);
         r.nodes = 1;
@@ -338,6 +354,41 @@ pub fn search(
         l.nodes -= probes;
     }
     let initial = r.nodes;
+    // Immediate finishes and two independent opposing wins are decisive
+    // even before the first timed iteration. Keep full rankings for reviews.
+    if !l.exact && !b.r.ultimate && b.urgent > 0 && l.nodes > 0 && !stop.load(Ordering::Relaxed) {
+        let mut wins = b.winning_moves(b.turn());
+        let mut threats = b.winning_moves(1 - b.turn());
+        if let Some(m) = wins.next() {
+            r.proof = Some(1);
+            r.lines = std::iter::once(m)
+                .chain(wins)
+                .take(l.pv)
+                .map(|i| Line {
+                    score: WIN - 1,
+                    pv: vec![i],
+                })
+                .collect();
+        } else if let (Some(a), Some(z)) = (threats.next(), threats.next()) {
+            r.proof = Some(-1);
+            r.lines = [a, z]
+                .into_iter()
+                .take(l.pv)
+                .map(|i| Line {
+                    score: 2 - WIN,
+                    pv: vec![i, if i == a { z } else { a }],
+                })
+                .collect();
+        }
+        if r.proof.is_some() {
+            r.nodes += 1;
+            return timed(r, start);
+        }
+    }
+    // All possible O responses to this particular opening were verified.
+    // Continue searching for the most resilient defense.
+    let known_loss =
+        b.ply() == 1 && b.r.winning_opening() && b.last() == Some(b.r.w / 2 * (b.r.w + 1));
     let n = b.size();
     let left = n - b.ply();
     l.exact |= left <= 9 || n <= 16;
@@ -414,6 +465,28 @@ pub fn search(
         // Retain forcing candidates before limiting quiet alternatives.
         let tactical = moves.iter().take_while(|m| m.0 >= 200000).count();
         roots.truncate(12.max(l.pv).max(tactical));
+        // Test the opponent's forcing replies before spending the main
+        // budget on quiet moves. Only discard proven losses, and retain
+        // the original list if no alternative survived the probe.
+        if matches!(b.r.k, 4 | 5) && b.urgent == 0 && b.forcing_moves(1 - b.turn()).next().is_some()
+        {
+            let e = &mut engines[0];
+            let budget = (e.l.nodes / 8).min(1200);
+            let mut safe = Vec::with_capacity(roots.len());
+            for &(m, g) in &roots {
+                let mut remaining = 48;
+                if !crate::threats::refuted(&mut b, m, || {
+                    remaining -= 1;
+                    remaining >= 0 && e.nodes < budget && e.tick().is_some()
+                }) {
+                    safe.push((m, g));
+                }
+            }
+            if !safe.is_empty() {
+                roots = safe;
+                r.lines[0].pv[0] = roots[0].0;
+            }
+        }
     }
     for d in 1..=l.depth.min(left.min(120) as u8) {
         for engine in &mut engines {
@@ -475,5 +548,13 @@ pub fn search(
         }
     }
     r.nodes = initial + engines.iter().map(|e| e.nodes).sum::<u64>();
+    if known_loss {
+        r.proof = Some(-1);
+        for line in &mut r.lines {
+            if line.score > -500000 {
+                line.score = -WIN;
+            }
+        }
+    }
     timed(r, start)
 }

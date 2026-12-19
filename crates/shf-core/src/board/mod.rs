@@ -1,4 +1,9 @@
-use crate::{bitboard::Bits, evaluation::value, hashing::key, rules::*};
+use crate::{
+    bitboard::Bits,
+    evaluation::{potential, value},
+    hashing::key,
+    rules::*,
+};
 use std::sync::Arc;
 mod patterns;
 mod ultimate;
@@ -27,6 +32,10 @@ pub struct Board {
     counts: Vec<[u8; 2]>,
     frontier: Vec<Bits>,
     sum: i32,
+    // K >= 6 has no short ternary lookup. Accumulate each live window's
+    // contribution to move ordering instead of scanning every ray per move.
+    influence: Vec<[i32; 2]>,
+    blocked: usize,
     // XOR of indices of empty cells in each line. When there are just two
     // left, this gives the other endpoint without rescanning the window.
     vacant: Vec<u16>,
@@ -84,6 +93,12 @@ impl Board {
         Self {
             points,
             potential,
+            influence: if r.k >= 6 {
+                g.through.iter().map(|v| [v.len() as i32; 2]).collect()
+            } else {
+                Vec::new()
+            },
+            blocked: 0,
             r,
             counts: vec![[0; 2]; g.lines.len()],
             vacant: g
@@ -189,6 +204,19 @@ impl Board {
                 c[t] += 1
             } else {
                 c[t] -= 1
+            }
+            if self.r.k >= 6 {
+                let old = potential(self.counts[l], self.r.k);
+                let new = potential(c, self.r.k);
+                if old != new {
+                    self.blocked += usize::from(new == [0, 0]);
+                    self.blocked -= usize::from(old == [0, 0]);
+                    for &q in &self.g.lines[l] {
+                        let influence = &mut self.influence[q];
+                        influence[0] += new[0] - old[0];
+                        influence[1] += new[1] - old[1];
+                    }
+                }
             }
             self.counts[l] = c;
             let v = value(c, self.r.k);
@@ -413,6 +441,27 @@ impl Board {
     pub(crate) fn winning_moves(&self, t: usize) -> impl Iterator<Item = usize> + '_ {
         self.winning[t].cells(self.size())
     }
+    /// Every possible winning window already contains both players.
+    /// A conservative shortcut for long targets. Full-board rules stay intact.
+    pub fn dead_draw(&self) -> bool {
+        self.r.k >= 6 && self.blocked == self.g.lines.len()
+    }
+    pub(crate) fn long_patterns(&self, i: usize) -> [i32; 5] {
+        let t = self.turn();
+        let counts = self.fork_count[i];
+        if counts[0] >= 2 || counts[1] >= 2 {
+            // Overlapping windows can share an endpoint.
+            return self.patterns(i);
+        }
+        let weights = self.influence[i];
+        [
+            self.threats[i][t] as i32,
+            self.threats[i][1 - t] as i32,
+            counts[t] as i32,
+            counts[1 - t] as i32,
+            self.g.center[i] + 3 * weights[t] + 2 * weights[1 - t],
+        ]
+    }
     pub(crate) fn patterns(&self, i: usize) -> [i32; 5] {
         let t = self.turn();
         let mut p = [
@@ -501,6 +550,42 @@ impl Board {
 #[cfg(test)]
 mod checks {
     use super::*;
+    #[test]
+    fn long_window_state_survives_unmake() {
+        for k in [6, 7, 8, 9, 10, 19, 32] {
+            let mut b = Board::new(Rules::new(32, 11, k).unwrap());
+            for step in 0..=120 {
+                let mut weights = vec![[0, 0]; b.size()];
+                let mut blocked = 0;
+                for window in &b.g.lines {
+                    let mut count = [0; 2];
+                    for &i in window {
+                        if b.cell(i) != 0 {
+                            count[usize::from(b.cell(i)) - 1] += 1;
+                        }
+                    }
+                    blocked += usize::from(count[0] > 0 && count[1] > 0);
+                    let [x, o] = potential(count, k);
+                    for &i in window {
+                        weights[i][0] += x;
+                        weights[i][1] += o;
+                    }
+                }
+                assert_eq!(b.influence, weights);
+                assert_eq!(b.blocked, blocked);
+                if step < 60 && b.result() == 0 {
+                    let m = b
+                        .moves()
+                        .nth((97 * step + 17) % (b.size() - b.ply()))
+                        .unwrap();
+                    b.play(m).unwrap()
+                } else if b.ply() > 0 {
+                    b.undo()
+                }
+            }
+            assert_eq!(b.ply(), 0);
+        }
+    }
     #[test]
     fn reconstructed_hash_and_threats() {
         for r in [

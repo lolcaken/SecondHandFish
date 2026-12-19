@@ -98,3 +98,86 @@ fn wide_board_only_fork_defenses_and_counter_win() {
     let b = Board::replay(r, &[0, 985, 1, 986, 2, 987, 3, 471]).unwrap();
     assert_eq!(search(&b, limits, &stop, |_| {}).lines[0].pv[0], 4);
 }
+
+#[test]
+fn long_targets_win_or_block_in_the_last_word() {
+    let stop = AtomicBool::new(false);
+    for k in 6..=10 {
+        let rules = Rules::new(32, 32, k).unwrap();
+        let mut b = Board::new(rules);
+        let hole = 1021;
+        for m in (1024 - k..1024).filter(|&m| m != hole) {
+            b.play(m).unwrap();
+            if b.ply() == 2 * k - 3 {
+                for ms in [0, 5000] {
+                    let r = search(
+                        &b,
+                        Limits {
+                            ms,
+                            nodes: 512,
+                            mb: 1,
+                            ..Limits::default()
+                        },
+                        &stop,
+                        |_| {},
+                    );
+                    assert_eq!(r.lines[0].pv[0], hole, "K={k}");
+                }
+            }
+            b.play(3 * b.ply()).unwrap();
+        }
+        let r = search(
+            &b,
+            Limits {
+                ms: 0,
+                ..Limits::default()
+            },
+            &stop,
+            |_| {},
+        );
+        assert_eq!(r.proof, Some(1));
+        assert_eq!(r.lines[0].pv, vec![hole]);
+        b.play(hole).unwrap();
+        assert_eq!(b.winning_cells().len(), k);
+    }
+}
+
+#[test]
+fn blocked_draw_and_two_ended_threat() {
+    let mut b = Board::replay(Rules::new(10, 1, 10).unwrap(), &[0, 9]).unwrap();
+    assert!(b.dead_draw());
+    let r = solve(&b, 1);
+    assert_eq!(r.proof, Some(0));
+    assert!(b.legal(r.lines[0].pv[0]));
+    b.undo();
+    assert!(!b.dead_draw());
+    let b = Board::replay(
+        Rules::new(10, 10, 6).unwrap(),
+        &[2, 90, 3, 81, 4, 72, 5, 63, 6],
+    )
+    .unwrap();
+    let r = solve(&b, 1);
+    assert_eq!(r.proof, Some(-1));
+    assert_eq!(r.lines[0].pv, vec![1, 7]);
+    assert_eq!(r.lines[1].pv, vec![7, 1]);
+}
+
+#[test]
+fn verified_opening_gets_exact_review() {
+    for k in 2..=4 {
+        let b = Board::replay(Rules::new(19, 19, k).unwrap(), &[180]).unwrap();
+        let grade = review(&b).unwrap();
+        assert!(grade.exact);
+        assert_eq!(grade.label, "Best");
+        let r = search(
+            &b,
+            Limits {
+                ms: 0,
+                ..Limits::default()
+            },
+            &AtomicBool::new(false),
+            |_| {},
+        );
+        assert_eq!(r.proof, Some(-1));
+    }
+}
