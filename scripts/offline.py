@@ -37,6 +37,12 @@ html = (web / 'index.html').read_text().replace(
     '<script src="js/ui.js" type="module"></script>',
     '<script type="module">' + ui + '</script>'
 )
+# The portable document contains the engine directly. It never needs a
+# manifest, a service worker or files from the hosted version.
+html = re.sub(r'    <link rel="(?:manifest|apple-touch-icon)"[^>]+>\n', '', html)
+html = html.replace('    <script src="js/offline.js" defer></script>', '')
+html = re.sub(r'      <details id="offline">.*?</details>',
+              '      <p>This file includes the engine for offline play.</p>', html, flags=re.S)
 html = html.replace("</head>", "<!-- " + (web / "assets/Inter-LICENSE.txt").read_text() + " -->\n</head>")
 assert "workerURL," in html and "module_or_path:Uint8Array" in html
 (root / "target/SecondHandFish.html").write_text(html)

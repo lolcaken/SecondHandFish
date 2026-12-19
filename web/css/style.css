@@ -898,6 +898,20 @@ dialog small,
 #instructions b {
   color: var(--text);
 }
+#offline {
+  border: solid var(--edge);
+  border-width: 1px 0;
+  padding: 9px 0;
+  margin: 14px 0;
+}
+#availability {
+  color: var(--muted);
+  float: right;
+  font-size: 12px;
+}
+#availability.ready {
+  color: var(--green);
+}
 #guide p {
   margin: 6px 0 18px;
 }

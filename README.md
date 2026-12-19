@@ -33,6 +33,15 @@ The size menu offers 3×3 with K=3, sizes 4–6 with K=4 and sizes 7, 8, 10, 15,
 
 Switch to Analysis to study the current board. Selecting a different playing mode starts a new game. Tap **?** for the rules and explanations. The board now lights up winning cells.
 
+### Play offline on iPhone
+
+1. While online, open [SecondHandFish in Safari](https://lolcaken.github.io/SecondHandFish/). If the link opened in another app, choose **Open in Safari**.
+2. Tap **Share → Add to Home Screen**. Leave **Open as Web App** on if shown, then tap **Add**.
+3. Open the new fish icon while still online. Tap **?** and wait for **Ready offline**. Safari and the Home Screen app can have separate storage.
+4. Turn on Airplane Mode, turn Wi-Fi off and reopen the icon to check. **Vs engine**, **Watch**, **Analysis** and **Two players** all run on the phone.
+
+This saves the game and Rust engine. Use **Position** to copy a position before closing if you want to resume a particular game. If iOS removes the site's storage, open the icon again while online. To update, launch online and close all existing app windows before reopening.
+
 ### What the engine knows
 
 * Classic 3×3 always uses exact play. Every one of the 5,478 reachable positions has been checked against independent minimax, including the value after the engine's selected move. Perfect play from the start draws.
@@ -74,7 +83,7 @@ python3 scripts/offline.py
 python3 -m http.server 8100 -d web
 ```
 
-Visit http://localhost:8100. The packed file is written to target/SecondHandFish.html. For GitHub Pages select GitHub Actions under Settings → Pages. The workflow tests pushes and pull requests, deploys main after both platforms and browser checks pass, and creates binary releases on v-prefixed tags. Authentication and a configured repository are required.
+Visit http://localhost:8100. The last step in `scripts/web.sh` generates `web/sw.js` with a versioned list of assets, including the Wasm binary. Run `python3 scripts/precache.py` again after editing static files. Offline installation requires HTTPS or localhost. The service worker waits until all assets match the build before activating. Run `node tests/integration/offline.cjs` with Playwright installed to test a fresh offline launch. The packed file is written to target/SecondHandFish.html. For GitHub Pages select GitHub Actions under Settings → Pages. The workflow tests pushes and pull requests, deploys main after both platforms and browser checks pass, and creates binary releases on v-prefixed tags. Authentication and a configured repository are required.
 
 ## Verify and extend
 

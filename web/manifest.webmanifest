@@ -1,0 +1,23 @@
+{
+  "id": "./",
+  "name": "SecondHandFish",
+  "short_name": "SecondHandFish",
+  "description": "Play Tic-Tac-Toe and analyze moves with SecondHandFish, even offline.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0c1017",
+  "theme_color": "#101624",
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

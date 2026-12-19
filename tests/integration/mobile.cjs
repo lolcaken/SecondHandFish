@@ -171,6 +171,10 @@ const { chromium } = require("playwright"),
     assert((await page.locator("#board .won").count()) >= 4);
     assert.deepEqual(errors, []);
     console.log("Touch checks passed", page.url());
+    if (!process.env.DEMO) {
+      await page.context().close();
+      await require("./offline.cjs")(browser, "http://127.0.0.1:8100/");
+    }
   } finally {
     await browser.close();
   }

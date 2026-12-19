@@ -4,6 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>SecondHandFish · Tic-Tac-Toe</title>
+    <meta name="theme-color" content="#101624" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="SecondHandFish" />
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" href="assets/fish.svg" />
     <link rel="stylesheet" href="css/style.css" />
   </head>
@@ -219,6 +224,20 @@
     </dialog>
     <dialog id="guide">
       <h2>How to play</h2>
+      <details id="offline">
+        <summary>
+          Play offline <small id="availability" role="status">Checking…</small>
+        </summary>
+        <p>
+          On iPhone, open this page in Safari, tap Share, then Add to Home
+          Screen. Leave Open as Web App on if shown. Open the new icon once
+          while connected and check this menu for “Ready offline”.
+        </p>
+        <p>
+          Try a game in Airplane Mode. If you clear site data, reopen the app
+          online to save it again.
+        </p>
+      </details>
       <p>
         X starts. Make a straight line in any direction before your opponent
         does. Tap the target above the board to change how many Xs or Os you
@@ -301,6 +320,7 @@
       </div>
     </dialog>
     <div id="error" role="alert"></div>
+    <script src="js/offline.js" defer></script>
     <script src="js/ui.js" type="module"></script>
   </body>
 </html>

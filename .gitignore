@@ -1,3 +1,4 @@
 target/
 node_modules/
 web/wasm/
+web/sw.js
