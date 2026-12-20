@@ -99,7 +99,7 @@ Thinking time accepts **0 ms** for an immediate move and supports longer searche
 
 ## Watch and replay
 
-The numbered circles on the board match **Best lines** in the engine panel. Open the sliders and expand **Analysis settings** to choose how many lines to see. Turn on **Candidate moves** to see the rankings. A forced line may have just one. **Pause** holds the board while the current search finishes. **Resume** continues the game. The speed selector controls the delay between moves, independently of search time.
+The numbered circles on the board match **Best lines** in the engine panel. Open the sliders and expand **Analysis settings** to choose how many lines to see. Turn on **Candidate moves** to see the rankings. A forced line may have just one. **Pause** holds the board while the current search finishes. **Resume** continues the game. **Watch** and **Vs engine** play moves as soon as the search finishes. Thinking time controls the search budget. **Replay** shows recorded moves one second apart.
 
 With six or more in a row, matches stop when every possible line contains both X and O. In Analysis you can continue placing marks in a blocked position. The exact draw still holds.
 

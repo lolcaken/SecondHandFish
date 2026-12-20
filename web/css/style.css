@@ -156,8 +156,7 @@ nav strong,
 footer,
 label,
 #verdict,
-#playback,
-#watchbar {
+#playback {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -335,19 +334,9 @@ dialog {
   margin-right: 3px;
   border-right: 1px solid var(--grid);
 }
-#watchbar {
-  gap: 5px;
-}
-#watchbar select,
 #hold {
   font-size: 13px;
   min-height: 35px;
-}
-#watchbar select {
-  padding-block: 5px;
-  background-color: var(--inset);
-}
-#hold {
   color: var(--green);
   padding-inline: 10px;
   background: var(--tint);
@@ -1104,9 +1093,6 @@ dialog:not(#focusmode) .actions {
   .turn {
     height: 52px;
   }
-  #watchbar {
-    gap: 4px;
-  }
 }
 @media (max-width: 790px) {
   body {
@@ -1236,10 +1222,6 @@ dialog:not(#focusmode) .actions {
     width: 17px;
     height: 17px;
   }
-  #watchbar select {
-    padding: 6px 23px 6px 7px;
-    background-position: right 5px center;
-  }
   .board-tools button {
     padding-inline: 9px;
     min-height: 40px;
@@ -1271,7 +1253,7 @@ dialog:not(#focusmode) .actions {
   #mistake {
     padding-inline: 3px;
   }
-  .turn:has(#watchbar:not([hidden])) {
+  .turn:has(#hold:not([hidden])) {
     gap: 3px;
     padding-inline: 12px 6px;
   }
@@ -1307,7 +1289,7 @@ dialog:not(#focusmode) .actions {
   .turn button {
     min-width: 34px;
   }
-  #watchbar .icon {
+  #hold .icon {
     display: none;
   }
   .heading {
@@ -1361,7 +1343,6 @@ dialog:not(#focusmode) .actions {
     padding-inline: 10px;
     gap: 2px;
   }
-  #watchbar select,
   #hold,
   .board-tools button {
     font-size: 12px;

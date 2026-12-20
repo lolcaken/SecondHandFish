@@ -38,6 +38,20 @@ const { chromium } = require("playwright"),
     await page.tap("#help");
     await page.waitForSelector("#guide[open]");
     await page.tap("#guide .cancel");
+    // Check scheduling directly so a slow device or a cold Wasm start
+    // doesn't count as a playback delay. The offline check has a 12s timeout.
+    await page.evaluate(() => {
+      const original = window.setTimeout;
+      const waits = [];
+      window.setTimeout = (fn, ms, ...args) => {
+        if (ms > 0 && ms !== 12000) waits.push(ms);
+        return original(fn, ms, ...args);
+      };
+      window.finishTiming = () => {
+        window.setTimeout = original;
+        return waits;
+      };
+    });
     await page.tap("#play");
     await page.waitForSelector('#count:text-is("0")');
     await page.tap('[aria-label="A1"]');
@@ -55,31 +69,39 @@ const { chromium } = require("playwright"),
     }
     await page.waitForSelector('#turn:text-is("X wins")');
     assert.equal(await page.locator("#board .won").count(), 3);
+    // A solved game can finish before the next touch. Pause as soon
+    // as the first move lands to exercise both pause and immediate resume.
+    await page.evaluate(() => {
+      const counter = document.getElementById("count");
+      const observer = new MutationObserver(() => {
+        if (counter.textContent === "1") {
+          observer.disconnect();
+          document.getElementById("hold").click();
+        }
+      });
+      observer.observe(counter, { childList: true });
+    });
     await page.tap("#modes button:nth-child(3)");
-    await page.waitForSelector('#count:text-is("1")');
-    await page.tap("#hold");
     await page.waitForSelector('#status:text-is("Paused")');
     await page.waitForSelector("#board .best .rank");
     assert.equal(await page.locator("#board .rank").count(), 3);
-    assert.equal(await page.locator("#guess,#step").count(), 0);
-    await page.selectOption("#pace", "1800");
+    assert.equal(await page.locator("#guess,#step,#pace").count(), 0);
     await page.tap("#hold");
-    await page.waitForSelector('#count:text-is("2")');
-    await page.tap("#hold");
-    await page.waitForSelector('#status:text-is("Paused")');
-    await page.waitForSelector("#board .rank");
+    await page.waitForSelector('#turn:text-is("Draw")');
+    await page.waitForSelector('#count:text-is("9")');
+    assert.deepEqual(await page.evaluate(() => window.finishTiming()), []);
     await page.tap("#replay");
     await page.waitForSelector('#count:text-is("0")');
     await page.waitForSelector('#count:text-is("1")');
     await page.tap("#end");
-    await page.waitForSelector('#count:text-is("2")');
+    await page.waitForSelector('#count:text-is("9")');
     await page.selectOption("#preset", { index: 7 });
     await page.waitForSelector("#board button:nth-child(225)");
     await page.waitForSelector("#board .rank");
     await page.setViewportSize({ width: 320, height: 810 });
     await page.tap("#modes button:nth-child(3)");
-    await page.waitForSelector("#watchbar");
     await page.tap("#hold");
+    await page.waitForSelector('#status:text-is("Paused")');
     await page.waitForSelector("#board .rank");
     assert(
       await page.evaluate(() => document.documentElement.scrollWidth <= 320),

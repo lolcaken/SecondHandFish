@@ -37,6 +37,7 @@
     <li>In Scriptable tap <strong>+</strong>, paste the code, and name the script <strong>SecondHandFish</strong>.</li>
     <li>Tap <strong>▶</strong> while connected. Once the board appears, close it and try running it offline.</li>
   </ol>
+  <p><strong>Updating?</strong> Replace the code in your existing script and run it once online. Your widget will keep working.</p>
   <button class="action" id="copy">Copy setup code</button>
   <div id="feedback" role="status"></div>
   <a class="action alt" href="scriptable:///add">Open Scriptable</a>
@@ -44,7 +45,7 @@
     <summary>View or manually copy the code</summary>
     <textarea readonly rows="10" aria-label="Scriptable setup code" autocorrect="off" spellcheck="false" id="code">// SecondHandFish stores the game locally the first time you play.
 const files = FileManager.local()
-const path = files.joinPath(files.libraryDirectory(), "SecondHandFish-v1.html")
+const path = files.joinPath(files.libraryDirectory(), "SecondHandFish-v2.html")
 if (config.runsInWidget) {
   const tile = new ListWidget()
   tile.backgroundColor = new Color("#101624")
@@ -57,7 +58,7 @@ if (config.runsInWidget) {
   Script.setWidget(tile)
 } else {
   if (!files.fileExists(path)) {
-    const url = "https://lolcaken.github.io/SecondHandFish/iphone/SecondHandFish.html"
+    const url = "https://lolcaken.github.io/SecondHandFish/iphone/SecondHandFish.html?v=2"
     const html = await new Request(url).loadString()
     if (!html.includes("const workerURL") || !html.includes("initSync") || !html.trim().endsWith("&lt;/html&gt;")) {
       throw new Error("Game download incomplete. Connect and try again.")
@@ -86,7 +87,7 @@ Script.complete()</textarea>
     document.getElementById("copy").onclick = async () => {
       try {
         await navigator.clipboard.writeText(code.value)
-        feedback.textContent = "Copied. Paste into a new Scriptable script."
+        feedback.textContent = "Copied. Paste into your Scriptable script."
       } catch {
         document.getElementById("source").open = true
         code.focus()

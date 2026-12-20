@@ -6,7 +6,7 @@
 - Probe opposing forcing replies, recognize immediate finishes even at zero thinking time and verify the two-in-a-row center strategy.
 - Default to Unleashed and show exact reviews for the verified opening.
 - Enlarge or fit large boards, keep coordinates visible, and reuse board and history buttons during analysis.
-- Show move ranks and X/O variations together. Simplify Watch to pause, resume and pace.
+- Show move ranks and X/O variations together. Play engine moves immediately after each search. Keep pause and resume in Watch.
 - Add a deterministic self-play example, independent move log checker and paired results against the previous release.
 
 ## Verified openings

@@ -80,7 +80,7 @@ let game = { ...presets[0], moves: [0, 4, 8, 6] },
 const explanations = [
   "Play either side. Tap a suggested move to explore its line.",
   "You play {side}. The engine replies automatically. Use Undo to try a different move.",
-  "The engine plays both sides. Pause to inspect a position or change the pace.",
+  "The engine plays both sides. Each move appears as soon as the search ends. Pause to inspect the board.",
   "Take turns on this device. Move reviews appear after each turn.",
 ];
 const modes = Array.from($("modes").children);
@@ -126,7 +126,7 @@ $("mode").onchange = $("side").onchange = $("unlimited").onchange = syncForm;
 let redo = [],
   state,
   worker,
-  timer,
+  replayTimer,
   report;
 const MAX_SIDE = 32;
 const letter = (i) => (i >= 26 ? "A" : "") + String.fromCharCode(65 + (i % 26));
@@ -159,26 +159,20 @@ const boardView = createBoard($, letter, (i) => {
 document.querySelectorAll("button[aria-label]").forEach((btn) => {
   btn.title = btn.getAttribute("aria-label");
 });
-function schedule() {
-  clearTimeout(timer);
-  if (replaying) {
-    if (!redo.length) {
-      replaying = false;
-      $("replay").innerHTML = icon("play");
-      return;
-    }
-    timer = setTimeout(() => jump(game.moves.length + 1, true), 1000);
-  } else if (readyMove && auto() && !opt.paused) {
-    const selected = report.lines[0].pv[0];
-    timer = setTimeout(
-      () => move(selected),
-      opt.mode === 2 ? Number($("pace").value) : 550,
-    );
+function scheduleReplay() {
+  if (!redo.length) {
+    replaying = false;
+    $("replay").innerHTML = icon("play");
+    return;
   }
+  replayTimer = setTimeout(() => jump(game.moves.length + 1, true), 1000);
+}
+function playReadyMove() {
+  if (readyMove && auto() && !opt.paused) move(report.lines[0].pv[0]);
 }
 function controls() {
   const watch = opt.mode === 2 && !state.result;
-  $("watchbar").hidden = !watch;
+  $("hold").hidden = !watch;
   const action = opt.paused ? "play" : "pause";
   $("hold").innerHTML = icon(action) + (opt.paused ? "Resume" : "Pause");
   $("pause").hidden =
@@ -190,15 +184,20 @@ function controls() {
   $("pause").title = opt.paused ? "Resume analysis" : "Pause analysis";
 }
 function run(next = game, sound = false, playing = false) {
-  replaying = playing;
-  readyMove = false;
   valid(next);
+  replaying = playing;
   pending = true;
-  clearTimeout(timer);
-  worker?.terminate();
-  const w = (worker = new Worker(new URL("./worker.js", import.meta.url), {
-    type: "module",
-  }));
+  clearTimeout(replayTimer);
+  // Reuse an initialized engine only after its final report. Cancel active
+  // searches by replacing the worker so late replies cannot affect the game.
+  if (!readyMove) {
+    worker?.terminate();
+    worker = new Worker(new URL("./worker.js", import.meta.url), {
+      type: "module",
+    });
+  }
+  readyMove = false;
+  const w = worker;
   w.onerror = () => {
     if (w === worker) {
       pending = false;
@@ -234,12 +233,12 @@ function run(next = game, sound = false, playing = false) {
       switchBranch(next);
       game = next;
       render();
-      if (replaying) schedule();
+      if (replaying) scheduleReplay();
     } else {
       report = d.report;
       readyMove = d.done;
       display(d.done);
-      if (d.done && !replaying) schedule();
+      if (d.done && !replaying) playReadyMove();
     }
   };
   w.postMessage({
@@ -561,7 +560,7 @@ $("pause").onclick = () => {
     replaying = false;
     $("replay").innerHTML = icon("play");
     display(readyMove);
-    schedule();
+    playReadyMove();
   } else run();
 };
 try {
@@ -686,7 +685,6 @@ $("load").onclick = () => {
   }
 };
 $("hold").onclick = () => $("pause").click();
-$("pace").onchange = schedule;
 $("replay").onclick = () => {
   opt.mode = 0;
   opt.paused = false;
