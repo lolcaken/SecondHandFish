@@ -133,6 +133,29 @@ const { chromium } = require("playwright"),
     );
     await page.tap("#focus");
     await page.waitForSelector("#focusmode[open]", { state: "hidden" });
+    await page.selectOption("#preset", { label: "256 × 256" });
+    await page.waitForSelector("#board.virtual button");
+    assert((await page.locator("#board button").count()) < 1000);
+    await page.fill("#square", "IV256");
+    await page.tap("#navigate button");
+    await page.tap('[aria-label="IV256"]');
+    await page.waitForSelector('[aria-label="IV256 X"]');
+    await page.tap("#zoom");
+    await page.waitForSelector("#board.overview");
+    assert(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth <= 320 &&
+          document.getElementById("boardscroll").clientHeight < 400,
+      ),
+    );
+    await page.tap("#board.overview");
+    await page.tap("#locate");
+    await page.waitForSelector('[aria-label="IV256 X"]');
+    await page.tap("#rule");
+    await page.fill("#length", "256");
+    await page.tap("#dimensions .primary");
+    await page.waitForSelector('#rule:text-is("256 in a row")');
     await page.tap("#theme");
     assert(await page.locator("body.light").count());
     await page.tap("#theme");

@@ -21,7 +21,7 @@ export function createBoard(get, letter, choose) {
 
   function size(center = false) {
     if (!width) return;
-    const axis = 21;
+    const axis = large ? 29 : 21;
     const cells = Math.max(width, height);
     const room = Math.max(1, viewport.clientWidth - 2 * axis);
     const tall = dialog.open
@@ -35,13 +35,33 @@ export function createBoard(get, letter, choose) {
     zoom.title = enlarged ? "Fit whole board" : "Zoom in";
     zoom.setAttribute("aria-label", zoom.title);
     zoom.setAttribute("aria-pressed", enlarged);
-    const actual = enlarged ? Math.max(34, unit * 1.55) : unit;
-    const boardWidth = Math.floor(width * actual);
+    const actual = enlarged ? Math.max(large ? 40 : 34, unit * 1.55) : unit;
+    const boardWidth = width * actual;
     viewport.classList.toggle("oversized", enlarged);
     viewport.tabIndex = enlarged ? 0 : -1;
     surface.style.width = boardWidth + axis + "px";
     surface.style.setProperty("--axis", axis + "px");
     grid.classList.toggle("tiny", actual < 20);
+    if (large) {
+      unitPx = boardWidth / width;
+      grid.classList.toggle("overview", !enlarged);
+      grid.style.setProperty(
+        "--blocks",
+        1600 / width + "% " + 1600 / height + "%",
+      );
+      if (enlarged) {
+        const x = ((anchor % width) + 0.5) * unitPx;
+        const y = (Math.floor(anchor / width) + 0.5) * unitPx;
+        const dx = (viewport.clientWidth - axis) / 2;
+        const dy = (viewport.clientHeight - axis) / 2;
+        if (center || Math.abs(viewport.scrollLeft + dx - x) > dx - unitPx / 2)
+          viewport.scrollLeft = x - dx;
+        if (center || Math.abs(viewport.scrollTop + dy - y) > dy - unitPx / 2)
+          viewport.scrollTop = y - dy;
+      }
+      paint();
+      return;
+    }
     if (!enlarged || !grid.children.length) return;
     const cell = grid.children[anchor],
       rect = cell.getBoundingClientRect();
@@ -86,7 +106,137 @@ export function createBoard(get, letter, choose) {
   }).observe(viewport);
   window.addEventListener("resize", () => size(true));
 
+  // Keep only visible cells (plus a small scroll margin) in the DOM.
+  let large, unitPx, view, destination;
+  const visible = new Map(),
+    hints = new Map();
+  const square = get("square");
+  function navigate(i) {
+    destination = anchor = i;
+    zoomed = true;
+    square.value = files(i);
+    square.blur();
+    size(true);
+  }
+  get("locate").onclick = () => navigate(view.home);
+  square.oninput = () => square.setCustomValidity("");
+  get("navigate").onsubmit = (e) => {
+    e.preventDefault();
+    const match = /^([A-Z]{1,2})([1-9][0-9]{0,2})$/.exec(
+      square.value.trim().toUpperCase(),
+    );
+    const x =
+      match &&
+      Array.from({ length: width }, (_, i) => letter(i)).indexOf(match[1]);
+    if (!match || x < 0 || +match[2] > height) {
+      square.setCustomValidity(
+        "Enter a square from A1 to " + files(width * height - 1),
+      );
+      return square.reportValidity();
+    }
+    navigate((+match[2] - 1) * width + x);
+  };
+  grid.addEventListener("click", (e) => {
+    if (!large || !grid.classList.contains("overview")) return;
+    const rect = grid.getBoundingClientRect();
+    const x = Math.min(width - 1, Math.floor((e.clientX - rect.left) / unitPx));
+    const y = Math.min(height - 1, Math.floor((e.clientY - rect.top) / unitPx));
+    navigate(y * width + x);
+  });
+  viewport.addEventListener(
+    "scroll",
+    () => {
+      if (large) paint();
+    },
+    { passive: true },
+  );
+  function paint() {
+    const overview = grid.classList.contains("overview");
+    const left = Math.max(0, Math.floor(viewport.scrollLeft / unitPx) - 2);
+    const top = Math.max(0, Math.floor(viewport.scrollTop / unitPx) - 2);
+    const right = Math.min(
+      width,
+      left + Math.ceil(viewport.clientWidth / unitPx) + 5,
+    );
+    const bottom = Math.min(
+      height,
+      top + Math.ceil(viewport.clientHeight / unitPx) + 5,
+    );
+    const visibleFrom =
+      Math.floor(viewport.scrollTop / unitPx) * width +
+      Math.floor(viewport.scrollLeft / unitPx);
+    const lastCol = Math.min(
+      width - 1,
+      Math.floor((viewport.scrollLeft + viewport.clientWidth - 30) / unitPx),
+    );
+    const lastRow = Math.min(
+      height - 1,
+      Math.floor((viewport.scrollTop + viewport.clientHeight - 31) / unitPx),
+    );
+    const region = overview
+      ? "Tap to zoom"
+      : files(visibleFrom) + "–" + files(lastRow * width + lastCol);
+    if (get("region").textContent !== region)
+      get("region").textContent = region;
+    const needed = new Set();
+    if (overview) {
+      for (const i of view.moves) needed.add(i);
+      for (const i of hints.keys()) needed.add(i);
+    } else {
+      for (let y = top; y < bottom; y++)
+        for (let x = left; x < right; x++) needed.add(y * width + x);
+    }
+    for (const [i, el] of visible)
+      if (!needed.has(i)) {
+        el.remove();
+        visible.delete(i);
+      }
+    for (const i of needed) {
+      let el = visible.get(i);
+      if (!el) {
+        el = document.createElement("button");
+        el.style.gridArea =
+          1 + Math.floor(i / width) + " / " + (1 + (i % width));
+        el.onclick = () => {
+          if (!grid.classList.contains("overview")) choose(i);
+        };
+        visible.set(i, el);
+        grid.append(el);
+      }
+      const v = view.cells[i],
+        n = hints.get(i);
+      const key = [
+        v,
+        n,
+        i === view.moves.at(-1),
+        i === destination,
+        view.won.has(i),
+        overview,
+        view.locked,
+      ].join("/");
+      if (el.dataset.state === key) continue;
+      el.dataset.state = key;
+      el.ariaLabel = files(i) + (v ? " " + " XO"[v] : "");
+      el.className = [
+        v === 1 ? "cross" : v === 2 ? "ring" : "",
+        i === view.moves.at(-1) ? "last" : "",
+        view.won.has(i) ? "won" : "",
+        i === destination ? "target" : "",
+        n === 0 ? "best" : "",
+      ].join(" ");
+      el.innerHTML = v
+        ? mark(v - 1)
+        : n !== undefined
+          ? '<span class="rank">' + (n + 1) + "</span>"
+          : "";
+      el.disabled = overview || view.locked || !!v;
+    }
+  }
   function clearRanks() {
+    if (hints.size) {
+      hints.clear();
+      if (large) paint();
+    }
     for (const el of ranked) {
       el.classList.remove("best");
       el.querySelector(".rank")?.remove();
@@ -94,6 +244,11 @@ export function createBoard(get, letter, choose) {
     ranked = [];
   }
   function rank(i, n) {
+    if (large) {
+      hints.set(i, n);
+      paint();
+      return;
+    }
     const cell = grid.children[i];
     if (!n) cell.classList.add("best");
     const badge = document.createElement("span");
@@ -112,8 +267,14 @@ export function createBoard(get, letter, choose) {
       zoomed = undefined;
       previous = [];
       grid.replaceChildren();
+      visible.clear();
+      large = Math.max(w, h) > 32;
+      grid.classList.toggle("virtual", large);
+      get("navigate").hidden = !large;
+      square.value = "";
+      square.setCustomValidity("");
       const buttons = document.createDocumentFragment();
-      for (let i = 0; i < w * h; i++) {
+      for (let i = 0; !large && i < w * h; i++) {
         const el = document.createElement("button");
         el.onclick = () => choose(i);
         buttons.append(el);
@@ -133,6 +294,20 @@ export function createBoard(get, letter, choose) {
       labels("cols", w, letter);
       grid.classList.toggle("tiles", Math.max(w, h) <= 6);
       grid.classList.toggle("classic", Math.max(w, h) <= 3);
+    }
+    if (large) {
+      anchor = moves.at(-1) ?? Math.floor(h / 2) * w + Math.floor(w / 2);
+      destination = undefined;
+      view = {
+        moves,
+        cells: state.cells,
+        won: new Set(state.winning),
+        home: anchor,
+        locked: automatic || !!state.result,
+      };
+      get("locate").textContent = moves.length ? "Last move" : "Center";
+      size(changed || !moves.length);
+      return;
     }
     const legal = new Set(state.legal),
       won = new Set(state.winning);

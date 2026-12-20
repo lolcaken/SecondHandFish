@@ -140,7 +140,7 @@ fn center_forces_win() {
         let max = if cfg!(debug_assertions) {
             7
         } else {
-            shf_core::MAX_SIDE
+            shf_core::VERIFIED_SIDE
         };
         for n in min..=max {
             let mut b = Board::new(Rules::new(n, n, k).unwrap());

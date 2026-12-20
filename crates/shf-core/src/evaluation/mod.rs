@@ -1,4 +1,4 @@
-pub fn value([x, o]: [u8; 2], k: usize) -> i32 {
+pub fn value([x, o]: [u16; 2], k: usize) -> i32 {
     if x == 0 && o == 0 || x != 0 && o != 0 {
         return 0;
     }
@@ -19,7 +19,7 @@ pub fn value([x, o]: [u8; 2], k: usize) -> i32 {
 
 /// Potential of playing in a long window. Both sides can contest an
 /// empty window, but a mixed window can never become a winning line.
-pub(crate) fn potential([x, o]: [u8; 2], k: usize) -> [i32; 2] {
+pub(crate) fn potential([x, o]: [u16; 2], k: usize) -> [i32; 2] {
     if x == 0 && o == 0 {
         return [1, 1];
     }

@@ -54,7 +54,9 @@ function reviewCard(g) {
     "</small>";
 }
 const $ = (id) => document.getElementById(id);
-const presets = [3, 4, 5, 6, 7, 8, 10, 15, 19, 21, 25, 30, 32].map((w) => ({
+const presets = [
+  3, 4, 5, 6, 7, 8, 10, 15, 19, 21, 25, 30, 32, 48, 64, 96, 128, 192, 256,
+].map((w) => ({
   w,
   h: w,
   k: w === 3 ? 3 : w <= 6 ? 4 : 5,
@@ -128,8 +130,10 @@ let redo = [],
   worker,
   replayTimer,
   report;
-const MAX_SIDE = 32;
-const letter = (i) => (i >= 26 ? "A" : "") + String.fromCharCode(65 + (i % 26));
+const MAX_SIDE = 256;
+const letter = (i) =>
+  (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : "") +
+  String.fromCharCode(65 + (i % 26));
 const name = (i) => letter(i % game.w) + (1 + Math.floor(i / game.w));
 const auto = () =>
   opt.mode === 2 || (opt.mode === 1 && state.turn !== opt.side);
@@ -735,7 +739,7 @@ const challengeSize = Number(
 );
 if (location.hash.startsWith("#position=")) {
   try {
-    if (location.hash.length > 8192) throw Error();
+    if (location.hash.length > 600000) throw Error();
     const { w, h, k, u, moves } = JSON.parse(atob(location.hash.slice(10)));
     run({ w, h, k, u, moves });
   } catch {

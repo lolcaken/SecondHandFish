@@ -66,6 +66,12 @@
               data-i="expand"
             ></button>
           </div>
+          <form id="navigate" hidden>
+            <input id="square" aria-label="Jump to square" placeholder="A1" maxlength="5" autocapitalize="characters" autocomplete="off" required />
+            <button type="submit">Go</button>
+            <button type="button" id="locate">Center</button>
+            <small id="region"></small>
+          </form>
           <div id="boardscroll">
             <div id="surface">
               <div id="board"></div>
@@ -279,19 +285,19 @@
     <dialog id="custom">
       <form id="dimensions">
         <h2>Custom board</h2>
-        <p>Choose up to 32 rows and columns. Swipe to pan on a large board.</p>
+        <p>Choose up to 256 rows and columns. Swipe to pan on a large board.</p>
         <label
-          >Columns<input id="width" type="number" min="1" max="32" value="5"
+          >Columns<input id="width" type="number" min="1" max="256" value="5"
         /></label>
         <label
-          >Rows<input id="height" type="number" min="1" max="32" value="5"
+          >Rows<input id="height" type="number" min="1" max="256" value="5"
         /></label>
         <label
           >In a row to win<input
             id="length"
             type="number"
             min="2"
-            max="32"
+            max="256"
             aria-describedby="target-note"
             value="4"
         /></label>

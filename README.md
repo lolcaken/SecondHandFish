@@ -18,7 +18,7 @@ Open the packaged **SecondHandFish.html** in a modern browser. If local module w
 
 The demo opens on a 3×3 tactic. Press **Vs engine** to face the engine from an empty board. **New game** lets you choose X or O, local two-player, engine matches or analysis. The sliders icon opens the same settings without resetting the position. Click a variation to play it, choose a past move to review it or start a new branch, and use the sound icon to mute cues. The arrow option connects successive moves in a variation. Hover over a line to trace it.
 
-The size menu offers 3×3 with K=3, sizes 4–6 with K=4 and sizes 7, 8, 10, 15, 19, 21, 25, 30 and 32 with K=5. Tap **5 in a row** above the board to change the target for both X and O and start a new game. Custom sides range from 1 to 32 and K from 2 through the longer side. Freestyle wins include overlines. Ultimate uses a 9×9 grid. Your cell within a sector selects the next sector. Closed destinations allow free choice. Win three sectors in a line.
+The size menu offers 3×3 with K=3, sizes 4–6 with K=4 and sizes 7, 8, 10, 15, 19, 21, 25, 30, 32, 48, 64, 96, 128, 192 and 256 with K=5. Tap **5 in a row** above the board to change the target for both X and O and start a new game. Custom sides range from 1 to 256 and K from 2 through the longer side. Freestyle wins include overlines. Ultimate uses a 9×9 grid. Your cell within a sector selects the next sector. Closed destinations allow free choice. Win three sectors in a line.
 
 **Position** copies or imports JSON. For example, `{"w":3,"h":3,"k":3,"u":false,"moves":[0,4,8,6]}` uses zero-based row-major cells. Ultimate requires 9, 9, 3 and true. Rust replays every move before accepting an import.
 
@@ -95,7 +95,9 @@ See [the SHF commands](docs/protocol.md), [search and limitations](docs/architec
 
 ## Search settings
 
-Thinking time accepts **0 ms** for an immediate move and supports longer searches than the old 60-second cap. In Analysis mode, **Unlimited analysis** removes the clock and uses the deepest search setting. Tap Pause to keep the latest completed results. Search can also stop when it solves the position or reaches its depth ceiling. Large custom boards scroll within the board area and use file labels A through AF.
+Thinking time accepts **0 ms** for an immediate move and supports longer searches than the old 60-second cap. In Analysis mode, **Unlimited analysis** removes the clock and uses the deepest search setting. Tap Pause to keep the latest completed results. Search can also stop when it solves the position or reaches its depth ceiling. Large custom boards scroll within the board area and use file labels A through IV.
+
+**Large boards** · For sides above 32, type a square such as **IV256** and tap **Go** to highlight it. Tap the square to play. Use **Last move** to return to the action. Zoom out to see the whole board and tap a region to zoom back in. The engine searches these sizes selectively. The verified center strategy covers sizes through 32 only. Very large positions can take longer to initialize and move reviews may be unavailable within the search budget.
 
 ## Watch and replay
 

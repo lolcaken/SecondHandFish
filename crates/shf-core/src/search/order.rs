@@ -1,20 +1,20 @@
 use super::*;
 #[derive(Default)]
 pub(super) struct Order {
-    pub killers: [[u16; 2]; 32],
+    pub killers: [[u32; 2]; 32],
     pub history: Vec<i32>,
-    pub counter: Vec<u16>,
+    pub counter: Vec<u32>,
 }
 impl Order {
     pub fn record(&mut self, b: &Board, m: usize, d: u8) {
         let k = &mut self.killers[d.min(31) as usize];
-        if k[0] != m as u16 {
-            *k = [m as u16, k[0]]
+        if k[0] != m as u32 {
+            *k = [m as u32, k[0]]
         }
         let h = &mut self.history[m + b.size() * b.turn()];
         *h = (*h + i32::from(d).pow(2)).min(3000);
         if let Some(i) = b.last() {
-            self.counter[i] = m as u16
+            self.counter[i] = m as u32
         }
     }
     pub fn generate(
@@ -61,9 +61,9 @@ impl Order {
             };
             let bonus = if tt == Some(i) {
                 900000
-            } else if self.killers[d.min(31) as usize].contains(&(i as u16)) {
+            } else if self.killers[d.min(31) as usize].contains(&(i as u32)) {
                 3500
-            } else if counter == Some(i as u16) {
+            } else if counter == Some(i as u32) {
                 2500
             } else {
                 0
@@ -81,7 +81,11 @@ impl Order {
         };
         if prune {
             b.nearby_moves().for_each(rank);
-            let count = (5 + d as usize).max(tactical_count);
+            let count = if d == 0 {
+                out.len()
+            } else {
+                (5 + d as usize).max(tactical_count)
+            };
             if count < out.len() {
                 out.select_nth_unstable_by(count, |a, b| b.cmp(a));
                 out.truncate(count)

@@ -7,13 +7,43 @@ use crate::{
 use std::sync::Arc;
 mod patterns;
 mod ultimate;
+// Window cells and the windows through a square in each direction
+// are arithmetic progressions. Keep just the first index, step and length.
+#[derive(Clone, Copy, Default)]
+struct Span {
+    start: u32,
+    step: u16,
+    len: u16,
+}
+impl Span {
+    fn indices(self) -> impl Iterator<Item = usize> {
+        (0..self.len as usize).map(move |i| self.start as usize + i * self.step as usize)
+    }
+    fn push(&mut self, index: usize) {
+        match self.len {
+            0 => self.start = index as u32,
+            1 => self.step = (index - self.start as usize) as u16,
+            _ => debug_assert_eq!(
+                index,
+                self.start as usize + self.len as usize * self.step as usize
+            ),
+        }
+        self.len += 1;
+    }
+}
+#[derive(Clone, Copy, Default)]
+struct Cross([Span; 4]);
+impl Cross {
+    fn indices(self) -> impl Iterator<Item = usize> {
+        self.0.into_iter().flat_map(Span::indices)
+    }
+}
 struct Geometry {
     shapes: &'static [u16],
     rays: Vec<Vec<patterns::Ray>>,
-    through: Vec<Vec<usize>>,
-    lines: Vec<Vec<usize>>,
+    through: Vec<Cross>,
+    lines: Vec<Span>,
     center: Vec<i32>,
-    nearby: Vec<Bits>,
 }
 #[derive(Clone, Copy, Default)]
 struct Meta {
@@ -26,11 +56,13 @@ struct Meta {
 pub struct Board {
     points: Vec<patterns::Point>,
     potential: [i32; 2],
+    combinations: [Bits; 2],
     pub(crate) r: Rules,
     g: Arc<Geometry>,
     bits: [Bits; 2],
-    counts: Vec<[u8; 2]>,
-    frontier: Vec<Bits>,
+    counts: Vec<[u16; 2]>,
+    frontier: Bits,
+    neighbors: Vec<u8>,
     sum: i32,
     // K >= 6 has no short ternary lookup. Accumulate each live window's
     // contribution to move ordering instead of scanning every ray per move.
@@ -39,9 +71,9 @@ pub struct Board {
     // XOR of indices of empty cells in each line. When there are just two
     // left, this gives the other endpoint without rescanning the window.
     vacant: Vec<u16>,
-    threats: Vec<[u8; 2]>,
+    threats: Vec<[u16; 2]>,
     winning: [Bits; 2],
-    fork_count: Vec<[u8; 2]>,
+    fork_count: Vec<[u16; 2]>,
     forks: [Bits; 2],
     forcing: [Bits; 2],
     pub(crate) urgent: usize,
@@ -56,22 +88,20 @@ impl Board {
         let mut g = Geometry {
             shapes: &[],
             rays: vec![],
-            through: vec![vec![]; n],
+            through: vec![Cross::default(); n],
             lines: vec![],
             center: vec![],
-            nearby: vec![Bits::default(); n],
         };
         for i in 0..n {
             let x = (i % r.w) as i32;
             let y = (i / r.w) as i32;
-            for ny in (y - 2).max(0)..=(y + 2).min(r.h as i32 - 1) {
-                for nx in (x - 2).max(0)..=(x + 2).min(r.w as i32 - 1) {
-                    g.nearby[i].toggle(ny as usize * r.w + nx as usize);
-                }
-            }
             g.center
                 .push(40 - (2 * x + 1 - r.w as i32).abs() - (2 * y + 1 - r.h as i32).abs());
-            for (dx, dy) in [(1, 0), (0, 1), (1, 1), (-1, 1)] {
+        }
+        for (dir, (dx, dy)) in [(1, 0), (0, 1), (1, 1), (-1, 1)].into_iter().enumerate() {
+            for i in 0..n {
+                let x = (i % r.w) as i32;
+                let y = (i / r.w) as i32;
                 let a = x + dx * (r.k as i32 - 1);
                 let b = y + dy * (r.k as i32 - 1);
                 if a < 0 || a >= r.w as i32 || b >= r.h as i32 {
@@ -81,9 +111,13 @@ impl Board {
                 if r.ultimate && sector(i) != sector(end) {
                     continue;
                 }
-                let line: Vec<_> = (0..r.k).map(|j| i + j * ((end - i) / (r.k - 1))).collect();
-                for &p in &line {
-                    g.through[p].push(g.lines.len())
+                let line = Span {
+                    start: i as u32,
+                    step: ((end - i) / (r.k - 1)) as u16,
+                    len: r.k as u16,
+                };
+                for p in line.indices() {
+                    g.through[p].0[dir].push(g.lines.len())
                 }
                 g.lines.push(line)
             }
@@ -93,8 +127,12 @@ impl Board {
         Self {
             points,
             potential,
+            combinations: std::array::from_fn(|_| Bits::new(n)),
             influence: if r.k >= 6 {
-                g.through.iter().map(|v| [v.len() as i32; 2]).collect()
+                g.through
+                    .iter()
+                    .map(|v| [v.indices().count() as i32; 2])
+                    .collect()
             } else {
                 Vec::new()
             },
@@ -104,16 +142,17 @@ impl Board {
             vacant: g
                 .lines
                 .iter()
-                .map(|line| line.iter().fold(0, |x, &i| x ^ i as u16))
+                .map(|line| line.indices().fold(0, |x, i| x ^ i as u16))
                 .collect(),
             threats: vec![[0; 2]; n],
-            winning: [Bits::default(); 2],
+            winning: std::array::from_fn(|_| Bits::new(n)),
             fork_count: vec![[0; 2]; n],
-            forks: [Bits::default(); 2],
-            forcing: [Bits::default(); 2],
+            forks: std::array::from_fn(|_| Bits::new(n)),
+            forcing: std::array::from_fn(|_| Bits::new(n)),
             g: Arc::new(g),
-            bits: [Bits::default(); 2],
-            frontier: vec![Bits::default()],
+            bits: std::array::from_fn(|_| Bits::new(n)),
+            frontier: Bits::new(n),
+            neighbors: vec![0; n],
             sum: 0,
             urgent: 0,
             pressure: 0,
@@ -181,8 +220,7 @@ impl Board {
         self.update_shapes(i, t, add);
         self.hash ^= key((2 * i + t) as u64);
         let mut won = false;
-        for affected in 0..self.g.through[i].len() {
-            let l = self.g.through[i][affected];
+        for l in self.g.through[i].indices() {
             let mut c = self.counts[l];
             let v = value(c, self.r.k);
             if v.abs() == 110 && !self.r.ultimate {
@@ -211,7 +249,7 @@ impl Board {
                 if old != new {
                     self.blocked += usize::from(new == [0, 0]);
                     self.blocked -= usize::from(old == [0, 0]);
-                    for &q in &self.g.lines[l] {
+                    for q in self.g.lines[l].indices() {
                         let influence = &mut self.influence[q];
                         influence[0] += new[0] - old[0];
                         influence[1] += new[1] - old[1];
@@ -251,7 +289,7 @@ impl Board {
         insert: bool,
     ) {
         let occupied = [&self.bits[0], &self.bits[1]];
-        let empty = self.g.lines[line].iter().copied().filter(|&cell| {
+        let empty = self.g.lines[line].indices().filter(|&cell| {
             if cell == played {
                 played_empty
             } else {
@@ -294,9 +332,9 @@ impl Board {
         let other = 1 - self.turn();
         let mut allowed: Option<Bits> = None;
         for m in self.forks[other].cells(self.size()) {
-            let mut options = Bits::default();
+            let mut options = Bits::new(self.size());
             let mut count = 0;
-            for &line in &self.g.through[m] {
+            for line in self.g.through[m].indices() {
                 if self.counts[line][other] as usize + 2 != self.r.k {
                     continue;
                 }
@@ -308,7 +346,7 @@ impl Board {
                     options.toggle(q);
                     count += 1;
                     if count > 2 {
-                        options = Bits::default();
+                        options = Bits::new(self.size());
                         break;
                     }
                 }
@@ -318,7 +356,7 @@ impl Board {
             }
             options.toggle(m);
             if let Some(set) = &mut allowed {
-                for (a, b) in set.0.iter_mut().zip(options.0) {
+                for (a, b) in set.0.iter_mut().zip(options.0.iter()) {
                     *a &= b;
                 }
             } else {
@@ -326,29 +364,38 @@ impl Board {
             }
         }
         let mut set = allowed?;
-        for (a, b) in set.0.iter_mut().zip(self.forcing[self.turn()].0) {
+        for (a, b) in set.0.iter_mut().zip(self.forcing[self.turn()].0.iter()) {
             *a |= b;
         }
         Some(set)
     }
 
+    fn adjust_frontier(&mut self, i: usize, add: bool) {
+        if self.size() <= 36 || self.r.ultimate {
+            return;
+        }
+        let (x, y) = (i % self.r.w, i / self.r.w);
+        for row in y.saturating_sub(2)..=(y + 2).min(self.r.h - 1) {
+            for col in x.saturating_sub(2)..=(x + 2).min(self.r.w - 1) {
+                let p = row * self.r.w + col;
+                let count = &mut self.neighbors[p];
+                if add {
+                    *count += 1;
+                } else {
+                    *count -= 1;
+                }
+                if *count == u8::from(add) {
+                    self.frontier.toggle(p);
+                }
+            }
+        }
+    }
     pub fn play(&mut self, i: usize) -> Result<(), String> {
         if !self.legal(i) {
             return Err("illegal move".into());
         }
         let t = self.turn();
-        if self.size() > 36 && !self.r.ultimate {
-            let mut cells = *self.frontier.last().unwrap();
-            for (w, v) in cells
-                .0
-                .iter_mut()
-                .zip(&self.g.nearby[i].0)
-                .take(self.size().div_ceil(64))
-            {
-                *w |= v;
-            }
-            self.frontier.push(cells);
-        }
+        self.adjust_frontier(i, true);
         self.log.push((i, self.meta));
         let mut win = self.update(i, t, true);
         if self.r.ultimate {
@@ -371,9 +418,7 @@ impl Board {
     }
     pub fn undo(&mut self) {
         if let Some((i, m)) = self.log.pop() {
-            if self.frontier.len() > 1 {
-                self.frontier.pop();
-            }
+            self.adjust_frontier(i, false);
             self.meta = m;
             self.update(i, self.turn(), false);
         }
@@ -422,9 +467,9 @@ impl Board {
             return (0..81).filter(|&i| mask & (1 << sector(i)) != 0).collect();
         }
         let mut cells = Vec::new();
-        for &l in &self.g.through[self.last().unwrap()] {
+        for l in self.g.through[self.last().unwrap()].indices() {
             if self.counts[l][t] as usize == self.r.k {
-                cells.extend_from_slice(&self.g.lines[l])
+                cells.extend(self.g.lines[l].indices())
             }
         }
         cells.sort_unstable();
@@ -433,8 +478,6 @@ impl Board {
     }
     pub(crate) fn nearby_moves(&self) -> impl Iterator<Item = usize> + '_ {
         self.frontier
-            .last()
-            .unwrap()
             .cells(self.size())
             .filter(|&i| self.cell(i) == 0)
     }
@@ -471,10 +514,9 @@ impl Board {
             0,
             self.g.center[i],
         ];
-        let mut seen = [Bits::default(); 2];
+        let mut seen = [[0u16; 4 * MAX_SIDE]; 2];
         let mut threes = [0i32, 0];
-        for affected in 0..self.g.through[i].len() {
-            let l = self.g.through[i][affected];
+        for l in self.g.through[i].indices() {
             let c = self.counts[l];
             if c == [0, 0] {
                 if self.r.k == 2 {
@@ -494,8 +536,9 @@ impl Board {
                 0 => {}
                 1 => {
                     let q = self.vacant[l] as usize ^ i;
-                    if !seen[side].has(q) {
-                        seen[side].toggle(q);
+                    let len = p[2 + side] as usize;
+                    if !seen[side][..len].contains(&(q as u16)) {
+                        seen[side][len] = q as u16;
                         p[2 + side] += 1
                     }
                 }
@@ -515,7 +558,7 @@ impl Board {
         p
     }
     pub fn compact(&self) -> [u128; 2] {
-        self.bits.map(Bits::small)
+        self.bits.each_ref().map(Bits::small)
     }
     pub fn perft(&mut self, d: u32) -> u64 {
         if d == 0 {
@@ -536,8 +579,8 @@ impl Board {
     pub(crate) fn creates_three(&self, i: usize) -> bool {
         let t = self.turn();
         self.g.through[i]
-            .iter()
-            .any(|&l| self.counts[l][1 - t] == 0 && self.counts[l][t] as usize + 3 == self.r.k)
+            .indices()
+            .any(|l| self.counts[l][1 - t] == 0 && self.counts[l][t] as usize + 3 == self.r.k)
     }
     pub fn replay(r: Rules, moves: &[usize]) -> Result<Self, String> {
         let mut b = Self::new(r);
@@ -559,14 +602,14 @@ mod checks {
                 let mut blocked = 0;
                 for window in &b.g.lines {
                     let mut count = [0; 2];
-                    for &i in window {
+                    for i in window.indices() {
                         if b.cell(i) != 0 {
                             count[usize::from(b.cell(i)) - 1] += 1;
                         }
                     }
                     blocked += usize::from(count[0] > 0 && count[1] > 0);
                     let [x, o] = potential(count, k);
-                    for &i in window {
+                    for i in window.indices() {
                         weights[i][0] += x;
                         weights[i][1] += o;
                     }

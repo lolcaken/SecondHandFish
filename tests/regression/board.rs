@@ -63,3 +63,58 @@ fn full_length_mixed_line() {
     assert_eq!(b.result(), 0);
     assert!(b.legal(31));
 }
+
+#[test]
+fn last_square_forced_win_and_block() {
+    let r = Rules::new(256, 256, 5).unwrap();
+    assert_eq!(r.name(65535), "IV256");
+    assert_eq!(r.index("IV256"), Some(65535));
+    assert_eq!(r.index("IW256"), None);
+    for first in [true, false] {
+        let mut b = Board::new(r);
+        let hash = b.hash();
+        if !first {
+            b.play(100).unwrap();
+        }
+        for i in 1..=4 {
+            b.play(65535 - 256 * i).unwrap();
+            if i < 4 {
+                b.play(if i == 1 { 65535 - 256 * 5 } else { 10 * i })
+                    .unwrap();
+            }
+        }
+        if first {
+            b.play(70).unwrap();
+        }
+        let result = search(
+            &b,
+            Limits {
+                ms: 0,
+                ..Limits::default()
+            },
+            &std::sync::atomic::AtomicBool::new(false),
+            |_| {},
+        );
+        assert_eq!(result.lines[0].pv[0], 65535);
+        b.play(65535).unwrap();
+        assert_eq!(b.result(), u8::from(first));
+        while b.ply() > 0 {
+            b.undo();
+        }
+        assert_eq!(b.hash(), hash);
+    }
+}
+#[test]
+fn target_256_and_unmake() {
+    let mut b = Board::new(Rules::new(256, 256, 256).unwrap());
+    for i in 0..255 {
+        b.play(256 * i + i).unwrap();
+        b.play(i + 1).unwrap();
+    }
+    b.play(65535).unwrap();
+    assert_eq!(b.winning_cells().len(), 256);
+    b.undo();
+    assert_eq!(b.result(), 0);
+    b.play(65535).unwrap();
+    assert_eq!(b.result(), 1);
+}

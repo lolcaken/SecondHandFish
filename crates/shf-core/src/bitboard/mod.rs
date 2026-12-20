@@ -1,8 +1,9 @@
-pub(crate) const WORDS: usize = crate::MAX_SIDE * crate::MAX_SIDE / 64;
-
-#[derive(Clone, Copy, Default)]
-pub struct Bits(pub [u64; WORDS]);
+#[derive(Clone)]
+pub struct Bits(pub Box<[u64]>);
 impl Bits {
+    pub fn new(n: usize) -> Self {
+        Self(vec![0; n.div_ceil(64).max(2)].into_boxed_slice())
+    }
     pub fn toggle(&mut self, i: usize) {
         self.0[i / 64] ^= 1 << (i % 64)
     }
@@ -25,7 +26,7 @@ impl Bits {
                 })
             })
     }
-    pub fn small(self) -> u128 {
+    pub fn small(&self) -> u128 {
         self.0[0] as u128 | ((self.0[1] as u128) << 64)
     }
 }

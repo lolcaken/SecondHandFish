@@ -124,7 +124,28 @@ impl Engine<'_> {
             None
         };
         if d == 0 && defenses.is_none() && (self.l.exact || ext == 0 || block.is_none()) {
-            return Some(b.weighted(self.l.weight).clamp(-450000, 450000));
+            let mut best = b.weighted(self.l.weight).clamp(-450000, 450000);
+            // At a quiet frontier, verify compound attacks before settling
+            // for the static score. Only one such extension per path.
+            if !self.l.exact && ext == 6 && best < beta && matches!(b.r.k, 4 | 5) {
+                for m in b.combinations().cells(b.size()).collect::<Vec<_>>() {
+                    b.play(m).unwrap();
+                    let reply = self.visit(b, 0, -beta, -alpha.max(best), ext - 1);
+                    b.undo();
+                    let score = -reply?;
+                    if score > best {
+                        best = score;
+                        let (here, next) = self.paths.split_at_mut(p + 1);
+                        here[p].clear();
+                        here[p].push(m);
+                        here[p].extend_from_slice(&next[0]);
+                        if best >= beta {
+                            break;
+                        }
+                    }
+                }
+            }
+            return Some(best);
         }
         let cached = if self.l.exact && b.size() > 128 {
             None
@@ -145,7 +166,7 @@ impl Engine<'_> {
         if let Some(i) = block {
             buf.clear();
             buf.push((8000000, i));
-        } else if let Some(defenses) = defenses {
+        } else if let Some(ref defenses) = defenses {
             buf.clear();
             for i in defenses.cells(b.size()) {
                 let [_, _, a, z, c] = b.patterns(i);
@@ -409,17 +430,22 @@ pub fn search(
             table: Cache::new(l.mb.clamp(1, 512) * 1048576 / threads),
             order: order::Order {
                 history: vec![0; n * 2],
-                counter: vec![u16::MAX; n],
-                killers: [[u16::MAX; 2]; 32],
+                counter: vec![u32::MAX; n],
+                killers: [[u32::MAX; 2]; 32],
             },
             buffers: vec![vec![]; n + 1],
             paths: vec![vec![]; n + 1],
         })
         .collect();
     let mut moves = vec![];
-    engines[0]
-        .order
-        .generate(&b, 0, None, &mut moves, l.weight, false);
+    engines[0].order.generate(
+        &b,
+        0,
+        None,
+        &mut moves,
+        l.weight,
+        n > 1024 && !l.exact && b.ply() > 0,
+    );
     if !l.exact
         && !b.r.ultimate
         && b.urgent == 0
@@ -488,6 +514,7 @@ pub fn search(
             }
         }
     }
+    let mut by_move = vec![usize::MAX; n];
     for d in 1..=l.depth.min(left.min(120) as u8) {
         for engine in &mut engines {
             engine.table.next_generation();
@@ -511,13 +538,17 @@ pub fn search(
             })
         };
         let Some(mut lines) = results else { break };
+        // Index completed roots once, including when Multi-PV requests every move.
+        for (index, line) in lines.iter().enumerate() {
+            by_move[line.pv[0]] = index;
+        }
         for (i, g) in &mut roots {
-            *g = lines.iter().find(|v| v.pv[0] == *i).unwrap().score
+            *g = lines[by_move[*i]].score
         }
         roots.sort_by_key(|x| -x.1);
         for &(_, i) in &moves {
             if reps[i] != i {
-                let Some(line) = lines.iter().find(|v| v.pv[0] == reps[i]) else {
+                let Some(line) = lines.get(by_move[reps[i]]) else {
                     continue;
                 };
                 let pv = line

@@ -90,6 +90,9 @@ impl Board {
         for t in 0..2 {
             let v = VALUES[self.points[i].sums[t] as usize];
             self.potential[t] += if add { -v } else { v };
+            if v >= 900 {
+                self.combinations[t].toggle(i);
+            }
         }
         for ray in &self.g.rays[i] {
             let q = ray.target as usize;
@@ -107,10 +110,19 @@ impl Board {
                     let sum = &mut point.sums[t];
                     let old = VALUES[*sum as usize];
                     *sum = *sum - before + after;
-                    self.potential[t] += VALUES[*sum as usize] - old;
+                    let new = VALUES[*sum as usize];
+                    self.potential[t] += new - old;
+                    if (old >= 900) != (new >= 900) {
+                        self.combinations[t].toggle(q);
+                    }
                 }
             }
         }
+    }
+    // Double open three, four plus open three, or two winning endpoints.
+    // Only the last is automatically decisive. Search must test defenses.
+    pub(crate) fn combinations(&self) -> &Bits {
+        &self.combinations[self.turn()]
     }
     pub(crate) fn creates_open(&self, i: usize) -> bool {
         !(self.points[i].sums[self.turn()] / 125).is_multiple_of(5)
@@ -153,6 +165,7 @@ mod tests {
                         let (fast, values) = b.shape_scores(i).unwrap();
                         for t in 0..2 {
                             sums[t ^ b.turn()] += values[t];
+                            assert_eq!(b.combinations[t ^ b.turn()].has(i), values[t] >= 900);
                             if raw[t] == 0 {
                                 assert_eq!(fast[2 + t].min(2), raw[2 + t].min(2));
                             }

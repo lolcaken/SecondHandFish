@@ -8,7 +8,7 @@ impl Board {
         let t = self.turn();
         let mut local_scores = [[0i32; 2]; 9];
         for (j, &c) in self.counts.iter().enumerate() {
-            let s = sector(self.g.lines[j][0]);
+            let s = sector(self.g.lines[j].start as usize);
             if self.meta.closed & (1 << s) != 0 || (c[0] > 0 && c[1] > 0) {
                 continue;
             }

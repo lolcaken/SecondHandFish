@@ -1,4 +1,5 @@
-pub const MAX_SIDE: usize = 32;
+pub const MAX_SIDE: usize = 256;
+pub const VERIFIED_SIDE: usize = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rules {
@@ -13,7 +14,7 @@ impl Rules {
             || !(1..=MAX_SIDE).contains(&h)
             || !(2..=w.max(h)).contains(&k)
         {
-            return Err("dimensions must be 1..32, K 2..longest side".into());
+            return Err("dimensions must be 1..256, K 2..longest side".into());
         }
         Ok(Self {
             w,
@@ -39,6 +40,7 @@ impl Rules {
     /// Verified center opening from an empty square as the first player.
     pub fn winning_opening(self) -> bool {
         !self.ultimate
+            && self.w <= VERIFIED_SIDE
             && self.w == self.h
             && matches!((self.k, self.w), (2, 2..) | (3, 4..) | (4, 6..))
     }

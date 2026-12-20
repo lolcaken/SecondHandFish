@@ -45,7 +45,7 @@
     <summary>View or manually copy the code</summary>
     <textarea readonly rows="10" aria-label="Scriptable setup code" autocorrect="off" spellcheck="false" id="code">// SecondHandFish stores the game locally the first time you play.
 const files = FileManager.local()
-const path = files.joinPath(files.libraryDirectory(), "SecondHandFish-v2.html")
+const path = files.joinPath(files.libraryDirectory(), "SecondHandFish-v3.html")
 if (config.runsInWidget) {
   const tile = new ListWidget()
   tile.backgroundColor = new Color("#101624")
@@ -58,7 +58,7 @@ if (config.runsInWidget) {
   Script.setWidget(tile)
 } else {
   if (!files.fileExists(path)) {
-    const url = "https://lolcaken.github.io/SecondHandFish/iphone/SecondHandFish.html?v=2"
+    const url = "https://lolcaken.github.io/SecondHandFish/iphone/SecondHandFish.html?v=3"
     const html = await new Request(url).loadString()
     if (!html.includes("const workerURL") || !html.includes("initSync") || !html.trim().endsWith("&lt;/html&gt;")) {
       throw new Error("Game download incomplete. Connect and try again.")
