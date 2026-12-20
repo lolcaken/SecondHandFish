@@ -2,3 +2,6 @@ target/
 node_modules/
 web/wasm/
 web/sw.js
+web/iphone/SecondHandFish.html
+web/iphone/SecondHandFish-Home.zip
+web/iphone/SecondHandFish.scriptable

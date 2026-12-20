@@ -35,6 +35,10 @@ Switch to Analysis to study the current board. Selecting a different playing mod
 
 ### Play offline on iPhone
 
+**[Install in Scriptable](https://lolcaken.github.io/SecondHandFish/iphone/)** to store the game directly on your phone. Tap **Copy setup code**, paste it into a new Scriptable script called SecondHandFish, and run it once online. The script saves a local copy and reads it on every subsequent launch. You can also [download the ZIP](https://lolcaken.github.io/SecondHandFish/iphone/SecondHandFish-Home.zip) in Safari, extract it in Files, and open the bundled `.scriptable` file. Keep Scriptable installed.
+
+For a Safari Home Screen installation without Scriptable, follow these steps.
+
 1. While online, open [SecondHandFish in Safari](https://lolcaken.github.io/SecondHandFish/). If the link opened in another app, choose **Open in Safari**.
 2. Tap **Share → Add to Home Screen**. Leave **Open as Web App** on if shown, then tap **Add**.
 3. Open the new fish icon while still online. Tap **?** and wait for **Ready offline**. Safari and the Home Screen app can have separate storage.

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0c1017">
+  <title>SecondHandFish · Offline on iPhone</title>
+  <link rel="icon" href="../assets/fish.svg">
+  <style>
+    *{box-sizing:border-box}
+    body{max-width:540px;margin:0 auto;background:#0c1017;color:#f2f5fb;padding:30px 20px 48px;font:16px/1.55 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+    header{display:flex;align-items:center;gap:10px;font-size:20px;letter-spacing:-.7px;margin-bottom:32px}
+    header img{width:42px}
+    a,header span,summary{color:#51dfbd}
+    h1{font-size:30px;line-height:1.15;letter-spacing:-1px;margin:0}
+    p,li{color:#b9c5d6}
+    ol{padding-left:22px;margin:22px 0}
+    li{padding-left:5px;margin:14px 0}
+    li::marker{color:#51dfbd;font-weight:700}
+    strong{color:#f2f5fb}
+    .action{font:inherit;font-weight:650;border-radius:10px;text-decoration:none;border:0;display:block;text-align:center;padding:12px 8px;color:#09231b;background:#51dfbd;width:100%;cursor:pointer}
+    .alt{color:#f2f5fb;background:#1d2a39}
+    #feedback{font-size:14px;margin:8px 0;text-align:center;color:#51dfbd;min-height:24px}
+    section,details{border-top:1px solid #2c3848;margin-top:24px;padding-top:18px}
+    summary{cursor:pointer}
+    textarea{background:#161d27;color:white;width:100%;font-size:16px;padding:12px;border-radius:8px;margin-top:14px}
+    h2{letter-spacing:-.4px;font-size:19px;margin:0}
+    small{display:block;text-align:center;color:#a2afc0;margin:10px 0}
+  </style>
+</head>
+<body>
+  <header><img src="../assets/fish.svg" alt=""><b>SecondHand<span>Fish</span></b></header>
+  <h1>Play offline on iPhone</h1>
+  <p>Save the game and engine on your phone once. You can play in Airplane Mode afterward.</p>
+  <ol>
+    <li>Get <a href="https://apps.apple.com/app/id1405459188">Scriptable</a> and tap <strong>Copy setup code</strong> below.</li>
+    <li>In Scriptable tap <strong>+</strong>, paste the code, and name the script <strong>SecondHandFish</strong>.</li>
+    <li>Tap <strong>▶</strong> while connected. Once the board appears, close it and try running it offline.</li>
+  </ol>
+  <button class="action" id="copy">Copy setup code</button>
+  <div id="feedback" role="status"></div>
+  <a class="action alt" href="scriptable:///add">Open Scriptable</a>
+  <details id="source">
+    <summary>View or manually copy the code</summary>
+    <textarea readonly rows="10" aria-label="Scriptable setup code" autocorrect="off" spellcheck="false" id="code">// SecondHandFish stores the game locally the first time you play.
+const files = FileManager.local()
+const path = files.joinPath(files.libraryDirectory(), "SecondHandFish-v1.html")
+if (config.runsInWidget) {
+  const tile = new ListWidget()
+  tile.backgroundColor = new Color("#101624")
+  const title = tile.addText("SecondHandFish")
+  title.textColor = new Color("#51dfbd")
+  title.minimumScaleFactor = 0.6
+  tile.addSpacer(8)
+  tile.addText("Play  ▶").textColor = Color.white()
+  tile.url = URLScheme.forRunningScript()
+  Script.setWidget(tile)
+} else {
+  if (!files.fileExists(path)) {
+    const url = "https://lolcaken.github.io/SecondHandFish/iphone/SecondHandFish.html"
+    const html = await new Request(url).loadString()
+    if (!html.includes("const workerURL") || !html.includes("initSync") || !html.trim().endsWith("&lt;/html&gt;")) {
+      throw new Error("Game download incomplete. Connect and try again.")
+    }
+    files.writeString(path, html)
+  }
+  const game = new WebView()
+  await game.loadHTML(files.readString(path))
+  await game.present(true)
+}
+Script.complete()</textarea>
+  </details>
+  <section>
+    <h2>Add the Home Screen widget</h2>
+    <p>Hold an empty spot on your Home Screen, tap <strong>Edit → Add Widget</strong> or <strong>+</strong>, and add the small Scriptable widget. Hold the widget, choose <strong>Edit Widget → Script</strong>, then select <strong>SecondHandFish</strong>.</p>
+  </section>
+  <section>
+    <h2>Prefer a file?</h2>
+    <p>Download the ZIP in Safari. In Files, tap the ZIP to extract it. Open <strong>SecondHandFish.scriptable</strong> with Scriptable and add it to your scripts. This version already contains the engine.</p>
+    <a class="action alt" href="SecondHandFish-Home.zip" download>Download SecondHandFish ZIP</a>
+    <small><a href="SecondHandFish.scriptable" download>Scriptable file</a> · <a href="../assets/icon-512.png" download="SecondHandFish.png">Fish icon</a> · <a href="https://github.com/lolcaken/SecondHandFish">Source</a></small>
+  </section>
+  <script>
+    const code = document.getElementById("code")
+    const feedback = document.getElementById("feedback")
+    document.getElementById("copy").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(code.value)
+        feedback.textContent = "Copied. Paste into a new Scriptable script."
+      } catch {
+        document.getElementById("source").open = true
+        code.focus()
+        code.select()
+        code.setSelectionRange(0, code.value.length)
+        feedback.textContent = "Select all the code below and tap Copy."
+      }
+    }
+  </script>
+</body>
+</html>
